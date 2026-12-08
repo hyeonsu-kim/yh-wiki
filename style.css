@@ -9,8 +9,6 @@ a { color: var(--link); text-decoration: none; cursor: pointer; }
 .bar { display: flex; align-items: center; height: 52px; gap: 6px; }
 .logo { color: #fff; font-weight: 800; font-size: 19px; letter-spacing: -0.5px; }
 .sp { flex: 1; }
-.tb { background: transparent; color: #fff; border: 1px solid rgba(255,255,255,.6); border-radius: 4px; padding: 5px 10px; font-size: 14px; }
-.tb:hover { background: var(--gd); }
 .loading { padding: 60px 0; text-align: center; color: #888; }
 
 article { background: #fff; border: 1px solid #ddd; border-radius: 6px; margin: 14px 0 40px; padding: 22px 26px 30px; }
@@ -124,7 +122,6 @@ sup.fn { font-size: 11px; margin-left: 1px; }
   .toc { display: block; }
   .gal figure, .gal img, .gal .noprev { width: calc(33.3vw - 22px); }
   .gal img, .gal .noprev { height: calc((33.3vw - 22px) * 0.75); }
-  .tb { padding: 5px 8px; font-size: 13px; }
   .cta .btn { flex: 1 1 30%; padding: 12px 4px; font-size: 15px; }
   .modal { padding: 0; }
   .mbox { border-radius: 0; min-height: 100%; }

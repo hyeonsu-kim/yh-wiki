@@ -64,7 +64,6 @@ async function load(scrollTo) {
   }
 }
 function gate(msg = "") {
-  $("#btnEdit").hidden = $("#btnLetter").hidden = true;
   $("#main").innerHTML = `<div class="gate"><h2 style="margin:0">영환위키</h2><p>단톡방에 올라온 링크를 눌러서 들어오면 자동으로 열려요.<br>입장 코드를 받았다면 아래에 적어 주세요.</p>
     <form id="gf"><input id="gk" autocomplete="off" placeholder="입장 코드"><button class="btn" style="width:100%">들어가기</button></form>
     <p class="err">${esc(msg)}</p></div>`;
@@ -75,7 +74,6 @@ function gate(msg = "") {
 function render() {
   const d = st.data, P = d.profile || { title: "문서", categories: [], infobox: [], overview: "" };
   document.title = `${P.title} - 영환위키`;
-  $("#btnEdit").hidden = $("#btnLetter").hidden = !d.open;
   const es = d.entries.slice();
   const fns = [];
   const fn = (e) => {
@@ -146,8 +144,6 @@ document.addEventListener("click", async (ev) => {
 });
 $("#lb").onclick = () => { $("#lb").hidden = true; $("#lb img").src = ""; };
 addEventListener("keydown", (e) => { if (e.key === "Escape") { $("#lb").hidden = true; } });
-$("#btnEdit").onclick = () => openEditor("TMI");
-$("#btnLetter").onclick = () => openLetter();
 
 function modal(title, html) {
   const m = $("#modal");
