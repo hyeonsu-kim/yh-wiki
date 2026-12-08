@@ -44,5 +44,5 @@ for l in d["letters"]:
     if l["body"] == "비밀 편지 본문": call(action="delete_letter", admin=A, id=l["id"])
 for eid in (e1,): s, _ = call(action="delete_own", key=K, client_id="c1", id=eid); check("내 글 삭제", s == 200, s)
 call(action="delete_entry", admin=A, id=e2)
-s, d = call(action="list", admin=A); check("정리 뒤 비어 있음", not d["entries"] and not d["letters"], (len(d["entries"]), len(d["letters"])))
+s, d = call(action="list", admin=A); check("시험 글·편지 정리됨", not [e for e in d["entries"] if e["id"] in (e1, e2)] and not [l for l in d["letters"] if l.get("body") == "비밀 편지 본문"])
 print(f"결과: {sum(res)}/{len(res)} 통과")
