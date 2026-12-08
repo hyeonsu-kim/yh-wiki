@@ -1,0 +1,346 @@
+"use strict";
+// 추억위키: 문서 보기 + 제보(사진·TMI) + 편지. 서버는 Supabase Edge Function 하나(API).
+const API = "https://mjnvpbcztpdgttwhfhya.supabase.co/functions/v1/wiki";
+const MAX_PER_ENTRY = 10, MAX_PER_PERSON = 30, MAX_RAW = 25 * 1024 * 1024;
+const CATS = {
+  추억: { sec: "연도별 추억", ph: "언제, 어디서, 무슨 일이 있었는지 적어 주세요. 사진만 올려도 괜찮아요." },
+  TMI: { sec: "TMI", ph: "예) 한겨울에도 아이스 아메리카노만 드신다. 사소할수록 좋아요!" },
+  어록: { sec: "어록", ph: "예) “사람을 보자” 목사님이 하신 말 중 기억나는 한마디" },
+  여담: { sec: "여담", ph: "어디에도 안 맞는 이야기, 별명, 비하인드 등" },
+};
+const COLORS = ["#fff3b0", "#ffd6e0", "#d4f0ff", "#d9f7d6", "#eadcff"];
+const LS = localStorage, $ = (s, r = document) => r.querySelector(s);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const st = { key: null, cid: null, data: null };
+
+(function init() {
+  const m = location.hash.match(/k=([A-Za-z0-9]+)/);
+  if (m) { LS.setItem("mw_key", m[1]); history.replaceState(null, "", location.pathname + location.search); }
+  st.key = LS.getItem("mw_key");
+  st.cid = LS.getItem("mw_cid");
+  if (!st.cid) { st.cid = (crypto.randomUUID ? crypto.randomUUID() : Date.now() + "-" + Math.random().toString(36).slice(2)); LS.setItem("mw_cid", st.cid); }
+})();
+
+async function api(action, body = {}) {
+  const r = await fetch(API, { method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({ action, key: st.key, client_id: st.cid, ...body }) });
+  let d = {};
+  try { d = await r.json(); } catch (_) { /* 빈 응답 */ }
+  if (!r.ok) { const e = new Error(d.error || "HTTP " + r.status); e.status = r.status; throw e; }
+  return d;
+}
+function logErr(msg, ctx = {}) {
+  try {
+    fetch(API, { method: "POST", headers: { "content-type": "application/json" }, keepalive: true,
+      body: JSON.stringify({ action: "log", msg: String(msg).slice(0, 900),
+        ctx: { ...ctx, cid: st.cid, w: innerWidth, at: new Date().toISOString() } }) });
+  } catch (_) { /* 기록 실패는 무시 */ }
+}
+addEventListener("error", (e) => logErr("window.error: " + e.message, { src: e.filename, line: e.lineno }));
+addEventListener("unhandledrejection", (e) => logErr("unhandled: " + (e.reason && e.reason.message || e.reason)));
+
+function toast(t, ms = 2600) { const el = $("#toast"); el.textContent = t; el.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => (el.hidden = true), ms); }
+const pad = (n) => String(n).padStart(2, "0");
+const fmtTs = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+// timestamptz(올린 때)는 한국 시각으로, timestamp(촬영 시각)는 그대로
+const hasTz = (s) => /[zZ]|[+-]\d\d:?\d\d$/.test(String(s));
+const dotDate = (s) => {
+  if (!s) return "";
+  if (hasTz(s)) { const d = new Date(s); return `${d.getFullYear()}.${pad(d.getMonth() + 1)}.${pad(d.getDate())}`; }
+  return String(s).slice(0, 10).replace(/-/g, ".");
+};
+
+// ---------- 불러오기 ----------
+async function load(scrollTo) {
+  if (!st.key) return gate();
+  try {
+    st.data = await api("list");
+    render();
+    if (scrollTo) { const el = document.getElementById(scrollTo); if (el) el.scrollIntoView({ block: "center" }); }
+  } catch (e) {
+    if (e.status === 401) { LS.removeItem("mw_key"); st.key = null; return gate("코드가 맞지 않아요. 받은 링크를 다시 눌러 주세요."); }
+    $("#main").innerHTML = `<div class="box"><p class="err">불러오지 못했어요 (${esc(e.message)})</p><button class="btn" id="re">다시 시도</button></div>`;
+    $("#re").onclick = () => load();
+    logErr("list: " + e.message);
+  }
+}
+function gate(msg = "") {
+  $("#btnEdit").hidden = $("#btnLetter").hidden = true;
+  $("#main").innerHTML = `<div class="gate"><h2 style="margin:0">추억위키</h2><p>받은 링크로 들어오면 자동으로 열려요.<br>입장 코드가 있으면 적어 주세요.</p>
+    <form id="gf"><input id="gk" autocomplete="off" placeholder="입장 코드"><button class="btn" style="width:100%">들어가기</button></form>
+    <p class="err">${esc(msg)}</p></div>`;
+  $("#gf").onsubmit = (ev) => { ev.preventDefault(); const k = $("#gk").value.trim(); if (!k) return; st.key = k; LS.setItem("mw_key", k); load(); };
+}
+
+// ---------- 문서 그리기 ----------
+function render() {
+  const d = st.data, P = d.profile || { title: "문서", categories: [], infobox: [], overview: "" };
+  document.title = `${P.title} - 추억위키`;
+  $("#btnEdit").hidden = $("#btnLetter").hidden = !d.open;
+  const es = d.entries.slice();
+  const fns = [];
+  const fn = (e) => {
+    fns.push(e); const n = fns.length;
+    return `<sup class="fn"><a href="#fn-${n}" id="r-${n}">[${n}]</a></sup>${e.mine && d.open ? `<a class="del" data-del="${e.id}">[삭제]</a>` : ""}`;
+  };
+  const yearOf = (e) => e.year || (e.taken_at ? +String(e.taken_at).slice(0, 4) : null);
+  const sortKey = (e) => (e.taken_at || (yearOf(e) ? yearOf(e) + "-99" : "9999")) + e.created_at;
+  const gal = (e) => e.photos.length ? `<div class="gal">${e.photos.map((p) => {
+    const cap = p.taken_at ? dotDate(p.taken_at) : "";
+    return p.t ? `<figure><img loading="lazy" src="${esc(p.t)}" data-v="${esc(p.v || p.t)}" data-cap="${esc(e.author + (cap ? " · " + cap : ""))}" alt=""><figcaption>${cap}</figcaption></figure>`
+      : `<figure><a class="noprev" href="${esc(p.o)}" target="_blank">미리보기 없음<br>(눌러서 원본)</a></figure>`;
+  }).join("")}</div>` : "";
+  const body = (e) => esc(e.body).replace(/\n/g, "<br>");
+  const by = (c) => es.filter((e) => e.category === c).sort((a, b) => (sortKey(a) < sortKey(b) ? -1 : 1));
+  const empty = (c) => `<p class="empty">아직 아무도 쓰지 않았어요.${d.open ? `<a data-edit="${c}">첫 번째로 쓰기</a>` : ""}</p>`;
+  const edit = (c) => (d.open ? `<a class="ed" data-edit="${c}">[편집]</a>` : "");
+
+  // 1. 연도별 추억
+  const mem = by("추억"), years = {};
+  for (const e of mem) (years[yearOf(e) || "연도 미상"] ??= []).push(e);
+  const ykeys = Object.keys(years).sort((a, b) => (a === "연도 미상" ? 1 : b === "연도 미상" ? -1 : a - b));
+  const toc = [["s1", "1.", "개요"], ["s2", "2.", "연도별 추억"]];
+  ykeys.forEach((y, i) => toc.push([`s2-${i + 1}`, `2.${i + 1}.`, /^\d+$/.test(y) ? `${y}년` : y, 1]));
+  toc.push(["s3", "3.", "TMI"], ["s4", "4.", "어록"], ["s5", "5.", "여담"], ["s6", "6.", "롤링페이퍼"]);
+
+  const memHTML = ykeys.length ? ykeys.map((y, i) => `<h3 class="sec" id="s2-${i + 1}"><span class="no">2.${i + 1}.</span> ${/^\d+$/.test(y) ? y + "년" : y}${edit("추억")}</h3>`
+    + years[y].map((e) => `<div class="memo" id="e-${e.id}">${e.body ? `<p class="wb">${body(e)}${fn(e)}</p>` : `<p class="wb who">${esc(e.author)}님의 사진${fn(e)}</p>`}${gal(e)}</div>`).join("")).join("")
+    : empty("추억");
+  const listHTML = (c) => { const xs = by(c); return xs.length ? `<ul class="wl">${xs.map((e) => `<li id="e-${e.id}">${body(e)}${yearOf(e) ? ` <span class="who">(${yearOf(e)})</span>` : ""}${fn(e)}${gal(e)}</li>`).join("")}</ul>` : empty(c); };
+  const quoteHTML = () => { const xs = by("어록"); return xs.length ? xs.map((e) => `<blockquote class="wq" id="e-${e.id}">${body(e)}${fn(e)}${gal(e)}</blockquote>`).join("") : empty("어록"); };
+  const L = d.letters;
+  const letterHTML = `<p class="wb">✉ 지금까지 <b>${L.length}</b>통의 편지가 도착했어요. 편지는 목사님께만 전달되고, 여기엔 보낸 사람 이름만 보여요.</p>
+    <div class="rp">${L.map((l, i) => `<div class="env" style="background:${esc(l.color || COLORS[i % COLORS.length])}"><span>${esc(l.author)}</span></div>`).join("")}</div>
+    ${d.open ? `<button class="btn" data-letter="1">✉ 편지 쓰기</button>` : ""}`;
+
+  const last = es.length ? new Date(Math.max(...es.map((e) => +new Date(e.created_at)))) : null;
+  const dl = new Date(d.deadline - 1), left = Math.ceil((d.deadline - d.now) / 864e5);
+  const pic = d.profile_photo ? `<img src="${esc(d.profile_photo)}" data-v="${esc(d.profile_photo)}" data-cap="${esc(P.title)}" alt="">` : `<div class="ph0">대표 사진 자리</div>`;
+  $("#main").innerHTML = `<article>
+    <h1 class="title">${esc(P.title)}${P.subtitle ? `<small>(${esc(P.subtitle)})</small>` : ""}</h1>
+    <div class="meta">최근 수정 시각: ${last ? fmtTs(last) : "-"} · 제보 ${es.length}건 · 사진 ${es.reduce((a, e) => a + e.photos.length, 0)}장</div>
+    <div class="cat">분류: ${(P.categories || []).map((c) => `<a>${esc(c)}</a>`).join('<span class="sep">|</span>')}</div>
+    <div class="notice ${d.open ? "" : "closed"}">${d.open ? `${esc(P.notice || "")} <b>마감 ${dl.getMonth() + 1}/${dl.getDate()} (D-${Math.max(left, 0)})</b>` : "제보가 마감되었습니다. 함께해 주셔서 고맙습니다!"}</div>
+    <table class="infobox"><tr><th class="h" colspan="2">${esc(P.title)}</th></tr><tr><td class="pic" colspan="2">${pic}</td></tr>
+      ${(P.infobox || []).map(([k, v]) => `<tr><th class="k">${esc(k)}</th><td>${esc(v)}</td></tr>`).join("")}</table>
+    <div class="toc"><div class="tt">목차</div>${toc.map(([id, n, t, sub]) => `<a href="#${id}" class="${sub ? "sub" : ""}"><span class="n">${n}</span>${esc(t)}</a>`).join("")}</div>
+    <h2 class="sec" id="s1"><span class="no">1.</span> 개요</h2>${String(P.overview || "").split(/\n\n+/).map((p) => `<p class="wb">${esc(p)}</p>`).join("")}
+    <h2 class="sec" id="s2"><span class="no">2.</span> 연도별 추억${edit("추억")}</h2>${memHTML}
+    <h2 class="sec" id="s3"><span class="no">3.</span> TMI${edit("TMI")}</h2>${listHTML("TMI")}
+    <h2 class="sec" id="s4"><span class="no">4.</span> 어록${edit("어록")}</h2>${quoteHTML()}
+    <h2 class="sec" id="s5"><span class="no">5.</span> 여담${edit("여담")}</h2>${listHTML("여담")}
+    <h2 class="sec" id="s6"><span class="no">6.</span> 롤링페이퍼</h2>${letterHTML}
+    <div class="fns">${fns.map((e, i) => `<div id="fn-${i + 1}"><a href="#r-${i + 1}">[${i + 1}]</a> 제보: ${esc(e.author)} · ${dotDate(e.created_at)}${e.taken_at ? ` · 촬영 ${dotDate(e.taken_at)}` : ""}</div>`).join("")}</div>
+  </article><div class="foot">이 문서는 링크를 받은 사람만 볼 수 있어요.</div>`;
+}
+
+// ---------- 클릭 처리 ----------
+document.addEventListener("click", async (ev) => {
+  const t = ev.target.closest("[data-edit],[data-letter],[data-del],img[data-v]");
+  if (!t) return;
+  if (t.dataset.edit) return openEditor(t.dataset.edit);
+  if (t.dataset.letter) return openLetter();
+  if (t.dataset.v) { const lb = $("#lb"); $("img", lb).src = t.dataset.v; $(".cap", lb).textContent = t.dataset.cap || ""; lb.hidden = false; return; }
+  if (t.dataset.del) {
+    if (!t.dataset.sure) { t.dataset.sure = "1"; t.textContent = "[정말 지울까요? 한 번 더 누르기]"; return; }
+    try { await api("delete_own", { id: t.dataset.del }); toast("지웠어요"); load(); } catch (e) { toast("지우지 못했어요: " + e.message); logErr("delete_own: " + e.message); }
+  }
+});
+$("#lb").onclick = () => { $("#lb").hidden = true; $("#lb img").src = ""; };
+addEventListener("keydown", (e) => { if (e.key === "Escape") { $("#lb").hidden = true; } });
+$("#btnEdit").onclick = () => openEditor("TMI");
+$("#btnLetter").onclick = () => openLetter();
+
+function modal(title, html) {
+  const m = $("#modal");
+  m.innerHTML = `<div class="mbox"><div class="mhead">${esc(title)}<button class="x" type="button">×</button></div><div class="mbody">${html}</div></div>`;
+  m.hidden = false; document.body.style.overflow = "hidden";
+  const close = () => { m.hidden = true; m.innerHTML = ""; document.body.style.overflow = ""; };
+  $(".x", m).onclick = close;
+  return { m, close };
+}
+
+// ---------- 사진 처리 ----------
+const isHeic = (f) => /heic|heif/i.test(f.type) || /\.(heic|heif)$/i.test(f.name);
+function loadImg(blob) {
+  return new Promise((res, rej) => {
+    const u = URL.createObjectURL(blob), im = new Image();
+    im.onload = () => { URL.revokeObjectURL(u); res(im); };
+    im.onerror = () => { URL.revokeObjectURL(u); rej(new Error("decode")); };
+    im.src = u;
+  });
+}
+function loadScript(src) {
+  return new Promise((res, rej) => { if (document.querySelector(`script[src="${src}"]`)) return res(); const s = document.createElement("script"); s.src = src; s.onload = res; s.onerror = () => rej(new Error("script")); document.head.appendChild(s); });
+}
+function toJpeg(im, L, q) {
+  const W = im.naturalWidth, H = im.naturalHeight, s = Math.min(1, L / Math.max(W, H));
+  const c = document.createElement("canvas"); c.width = Math.round(W * s); c.height = Math.round(H * s);
+  c.getContext("2d").drawImage(im, 0, 0, c.width, c.height);
+  return new Promise((res, rej) => c.toBlob((b) => (b ? res(b) : rej(new Error("toBlob"))), "image/jpeg", q));
+}
+async function prepare(file) {
+  let im;
+  try { im = await loadImg(file); } catch (e) {
+    if (!isHeic(file)) throw new Error("이미지를 열 수 없어요");
+    try {
+      await loadScript("https://cdn.jsdelivr.net/npm/heic2any@0.0.4/dist/heic2any.min.js");
+      const b = await window.heic2any({ blob: file, toType: "image/jpeg", quality: 0.92 });
+      im = await loadImg(Array.isArray(b) ? b[0] : b);
+    } catch (e2) {
+      logErr("heic fallback: " + e2.message, { name: file.name, size: file.size });
+      if (file.size > MAX_RAW) throw new Error("사진이 너무 커요(25MB 넘음)");
+      return { o: file, ext: "heic", preview: false };
+    }
+  }
+  const o = await toJpeg(im, 2400, 0.86), v = await toJpeg(im, 1200, 0.8), t = await toJpeg(im, 400, 0.75);
+  return { o, v, t, w: im.naturalWidth, h: im.naturalHeight, ext: "jpg", preview: true };
+}
+async function readDate(file) {
+  try {
+    const x = await window.exifr.parse(file, ["DateTimeOriginal", "CreateDate"]);
+    const d = x && (x.DateTimeOriginal || x.CreateDate);
+    if (d instanceof Date && !isNaN(d) && d.getFullYear() >= 1990 && d <= new Date()) return fmtTs(d);
+  } catch (e) { /* 날짜 없음 */ }
+  return null;
+}
+async function putRetry(url, blob, type) {
+  let last;
+  for (let i = 0; i < 3; i++) {
+    try {
+      const r = await fetch(url, { method: "PUT", headers: { "content-type": type, "x-upsert": "false" }, body: blob });
+      if (r.ok) return;
+      const txt = await r.text();
+      if (r.status === 400 && /exists|Duplicate/i.test(txt)) return; // 앞 시도에서 이미 올라감
+      last = new Error(`HTTP ${r.status} ${txt.slice(0, 120)}`);
+    } catch (e) { last = e; }
+    await new Promise((r) => setTimeout(r, 1200 * (i + 1)));
+  }
+  throw last;
+}
+
+// ---------- 제보 편집기 ----------
+function openEditor(cat = "TMI") {
+  const used = +(LS.getItem("mw_count") || 0);
+  const draft = JSON.parse(LS.getItem("mw_draft") || "{}");
+  const yNow = new Date().getFullYear();
+  const { m, close } = modal(`${st.data.profile?.title || "문서"} (편집)`, `<form id="ef">
+    <label class="f">이름</label><input type="text" name="author" maxlength="30" value="${esc(LS.getItem("mw_name") || "")}" placeholder="실명 또는 다들 아는 이름">
+    <label class="f">어디에 넣을까요?</label><div class="cats">${Object.keys(CATS).map((c) => `<label class="${c === cat ? "on" : ""}"><input type="radio" name="cat" value="${c}" ${c === cat ? "checked" : ""}>${c}</label>`).join("")}</div>
+    <label class="f">내용</label><textarea name="body" rows="6" maxlength="3000" placeholder="${esc(CATS[cat].ph)}">${esc(draft.body || "")}</textarea><div class="cnt"><span id="bc">0</span>/3000</div>
+    <label class="f">사진 <span class="hint">(한 번에 ${MAX_PER_ENTRY}장, 한 사람 ${MAX_PER_PERSON}장까지 · 지금까지 ${used}장)</span></label>
+    <div class="drop" id="drop">📷 사진을 여기로 끌어다 놓거나 <u>눌러서 고르세요</u><br><span class="hint">컴퓨터에서는 붙여넣기(Ctrl/Cmd+V)도 돼요</span><input type="file" id="fi" accept="image/*,.heic,.heif" multiple hidden></div>
+    <div class="thumbs" id="ths"></div>
+    <label class="f">언제 일인가요?</label><select name="year"><option value="">선택</option>${Array.from({ length: yNow - 2009 }, (_, i) => yNow - i).map((y) => `<option value="${y}">${y}년</option>`).join("")}<option value="0">잘 모르겠어요</option></select>
+    <div class="hint" id="yh">사진에 촬영 날짜가 있으면 자동으로 채워지고, 시간순으로 정리돼요.</div>
+    <div class="prog" hidden><i></i></div>
+    <div class="mact"><span class="msg" id="em"></span><button type="button" class="btn gray" id="ec">취소</button><button class="btn" id="es">저장</button></div>
+  </form>`);
+  const f = $("#ef", m), items = [];
+  const ta = f.body, bc = $("#bc", m);
+  const upd = () => { bc.textContent = ta.value.length; LS.setItem("mw_draft", JSON.stringify({ body: ta.value })); };
+  ta.oninput = upd; upd();
+  f.querySelectorAll(".cats input").forEach((r) => (r.onchange = () => {
+    f.querySelectorAll(".cats label").forEach((l) => l.classList.toggle("on", l.contains(f.querySelector(".cats input:checked"))));
+    ta.placeholder = CATS[r.value].ph;
+  }));
+  $("#ec", m).onclick = close;
+  const msg = (t, err) => { const e = $("#em", m); e.textContent = t; e.className = "msg" + (err ? " err" : ""); };
+  const drawThumbs = () => {
+    $("#ths", m).innerHTML = items.map((it, i) => `<div class="th"><div class="im" style="${it.url ? `background-image:url('${it.url}')` : ""}">${it.url ? "" : esc(it.file.name.split(".").pop().toUpperCase())}</div>
+      <button type="button" class="rm" data-i="${i}">×</button><span class="d ${it.taken ? "auto" : ""}">${it.taken === undefined ? "날짜 읽는 중" : it.taken ? "📅 " + dotDate(it.taken) : "날짜 정보 없음"}</span></div>`).join("");
+    $("#ths", m).querySelectorAll(".rm").forEach((b) => (b.onclick = () => { const it = items.splice(+b.dataset.i, 1)[0]; if (it.url) URL.revokeObjectURL(it.url); drawThumbs(); autoYear(); }));
+  };
+  const autoYear = () => {
+    const ds = items.map((x) => x.taken).filter(Boolean).sort();
+    if (ds.length) { f.year.value = ds[0].slice(0, 4); $("#yh", m).textContent = `사진 날짜로 채웠어요 (${dotDate(ds[0])}). 다르면 바꿔 주세요.`; }
+  };
+  const add = async (files) => {
+    for (const file of files) {
+      if (!/^image\//.test(file.type) && !isHeic(file)) { msg(`${file.name}: 사진 파일만 올릴 수 있어요`, 1); continue; }
+      if (items.length >= MAX_PER_ENTRY) { msg(`한 번에 ${MAX_PER_ENTRY}장까지예요. 나머지는 한 번 더 저장해 주세요.`, 1); break; }
+      if (used + items.length >= MAX_PER_PERSON) { msg(`한 사람 ${MAX_PER_PERSON}장까지예요.`, 1); break; }
+      const safari = /^((?!chrome|crios|fxios|android|edg).)*safari/i.test(navigator.userAgent);
+      const it = { file, taken: undefined, url: isHeic(file) && !safari ? null : URL.createObjectURL(file) };
+      items.push(it); drawThumbs();
+      it.taken = await readDate(file); drawThumbs(); autoYear();
+    }
+  };
+  const fi = $("#fi", m), drop = $("#drop", m);
+  drop.onclick = () => fi.click();
+  fi.onchange = () => { add([...fi.files]); fi.value = ""; };
+  drop.ondragover = (e) => { e.preventDefault(); drop.classList.add("over"); };
+  drop.ondragleave = () => drop.classList.remove("over");
+  drop.ondrop = (e) => { e.preventDefault(); drop.classList.remove("over"); add([...e.dataTransfer.files]); };
+  m.onpaste = (e) => { const fs = [...(e.clipboardData?.files || [])]; if (fs.length) { e.preventDefault(); add(fs); } };
+
+  f.onsubmit = async (ev) => {
+    ev.preventDefault();
+    const author = f.author.value.trim(), body = ta.value.trim(), category = f.cat.value;
+    if (!author) return msg("이름을 적어 주세요", 1);
+    if (!body && !items.length) return msg("내용을 쓰거나 사진을 넣어 주세요", 1);
+    if (items.some((x) => x.taken === undefined)) return msg("사진 날짜를 읽는 중이에요. 잠시 뒤 다시 눌러 주세요", 1);
+    if (category === "추억" && f.year.value === "") return msg("언제 일인지 연도를 골라 주세요 (모르면 '잘 모르겠어요')", 1);
+    LS.setItem("mw_name", author);
+    const btns = [$("#es", m), $("#ec", m)]; btns.forEach((b) => (b.disabled = true));
+    const bar = $(".prog", m), fill = $(".prog i", m); bar.hidden = !items.length;
+    const steps = items.length * 2 + 1; let done = 0; const tick = () => (fill.style.width = `${(++done / steps) * 100}%`);
+    try {
+      for (let i = 0; i < items.length; i++) {
+        msg(`사진 준비 중 ${i + 1}/${items.length}`);
+        try { items[i].out = await prepare(items[i].file); } catch (e) { logErr("prepare: " + e.message, { name: items[i].file.name, type: items[i].file.type, size: items[i].file.size }); throw new Error(`${items[i].file.name}: ${e.message}`); }
+        tick();
+      }
+      const dates = items.map((x) => x.taken).filter(Boolean).sort();
+      const year = f.year.value === "" || f.year.value === "0" ? null : +f.year.value;
+      const r = await api("create_entry", { author, category, body, year, taken_at: dates[0] || null,
+        photos: items.map((x) => ({ ext: x.out.ext, preview: x.out.preview, w: x.out.w, h: x.out.h, bytes: x.file.size, name: x.file.name, taken_at: x.taken })) });
+      let failed = 0;
+      for (const u of r.uploads) {
+        const out = items[u.idx].out;
+        msg(`올리는 중 ${u.idx + 1}/${items.length}`);
+        try {
+          for (const k of Object.keys(u.urls)) await putRetry(u.urls[k], out[k], k === "o" && !out.preview ? (out.o.type || "image/heic") : "image/jpeg");
+        } catch (e) { failed++; logErr("upload: " + e.message, { idx: u.idx, name: items[u.idx].file.name }); }
+        tick();
+      }
+      const fin = await api("finish_entry", { entry_id: r.entry_id }); tick();
+      LS.setItem("mw_count", String(used + fin.uploaded));
+      LS.removeItem("mw_draft");
+      items.forEach((x) => x.url && URL.revokeObjectURL(x.url));
+      close();
+      toast(failed || fin.missing ? `저장했어요. 사진 ${fin.missing}장은 올라가지 않았어요. 다시 시도해 주세요.` : "저장했어요. 고마워요!", 4000);
+      load("e-" + r.entry_id);
+    } catch (e) {
+      msg("저장하지 못했어요: " + e.message, 1); logErr("submit: " + e.message, { n: items.length, category });
+      btns.forEach((b) => (b.disabled = false));
+    }
+  };
+}
+
+// ---------- 편지 ----------
+function openLetter() {
+  const draft = LS.getItem("mw_letter") || "";
+  const { m, close } = modal("롤링페이퍼 · 편지 쓰기", `<form id="lf">
+    <p class="hint" style="margin-top:0">편지는 목사님께만 전달돼요. 다른 사람에게는 보낸 사람 이름만 보여요.</p>
+    <label class="f">보내는 사람</label><input type="text" name="author" maxlength="30" value="${esc(LS.getItem("mw_name") || "")}">
+    <label class="f">편지</label><textarea name="body" rows="11" maxlength="5000" placeholder="목사님께 하고 싶은 말을 자유롭게 적어 주세요.">${esc(draft)}</textarea><div class="cnt"><span id="lc">0</span>/5000</div>
+    <label class="f">편지지 색</label><div class="colors">${COLORS.map((c, i) => `<label style="background:${c}" class="${i ? "" : "on"}"><input type="radio" name="color" value="${c}" ${i ? "" : "checked"}></label>`).join("")}</div>
+    <div class="mact"><span class="msg" id="lm"></span><button type="button" class="btn gray" id="lx">취소</button><button class="btn" id="ls">봉인해서 보내기</button></div></form>`);
+  const f = $("#lf", m), lc = $("#lc", m);
+  const upd = () => { lc.textContent = f.body.value.length; LS.setItem("mw_letter", f.body.value); }; f.body.oninput = upd; upd();
+  f.querySelectorAll(".colors input").forEach((r) => (r.onchange = () => f.querySelectorAll(".colors label").forEach((l) => l.classList.toggle("on", l.contains(f.querySelector(".colors input:checked"))))));
+  $("#lx", m).onclick = close;
+  f.onsubmit = async (ev) => {
+    ev.preventDefault();
+    const author = f.author.value.trim(), body = f.body.value.trim();
+    if (!author || !body) { $("#lm", m).textContent = "이름과 편지를 적어 주세요"; $("#lm", m).className = "msg err"; return; }
+    $("#ls", m).disabled = true;
+    try {
+      await api("create_letter", { author, body, color: f.color.value });
+      LS.setItem("mw_name", author); LS.removeItem("mw_letter"); close(); toast("편지를 봉인했어요 ✉", 3500); load("s6");
+    } catch (e) { $("#lm", m).textContent = "보내지 못했어요: " + e.message; $("#lm", m).className = "msg err"; $("#ls", m).disabled = false; logErr("letter: " + e.message); }
+  };
+}
+
+load();

@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>관리 - 추억위키</title>
+<link rel="stylesheet" href="style.css">
+<style>
+  .adm { background: #fff; border: 1px solid #ddd; border-radius: 6px; padding: 16px 20px; margin: 14px 0; }
+  .adm h2 { margin: 0 0 10px; font-size: 19px; }
+  table.t { border-collapse: collapse; width: 100%; font-size: 13px; }
+  table.t td, table.t th { border-bottom: 1px solid #e5e5e5; padding: 6px; vertical-align: top; text-align: left; }
+  table.t tr.hid td { opacity: .45; }
+  .mini { display: flex; flex-wrap: wrap; gap: 4px; }
+  .mini div { text-align: center; font-size: 11px; }
+  .mini img { width: 84px; height: 63px; object-fit: cover; display: block; border: 1px solid #ddd; cursor: zoom-in; }
+  .mini img.pf { outline: 3px solid var(--g); }
+  .lt { border-radius: 6px; padding: 12px 14px; margin: 8px 0; white-space: pre-wrap; box-shadow: 0 1px 2px rgba(0,0,0,.12); }
+  .sm { font-size: 12px; padding: 2px 8px; }
+  .kpi { display: flex; gap: 18px; flex-wrap: wrap; font-size: 14px; }
+  .kpi b { font-size: 20px; color: var(--gd); }
+</style>
+</head>
+<body>
+<header class="top"><div class="wrap bar"><a class="logo" href="./">추억위키</a><span style="color:#fff;margin-left:6px">관리</span></div></header>
+<main class="wrap" id="main"></main>
+<div id="lb" class="lb" hidden><img alt=""><div class="cap"></div></div>
+<div id="toast" class="toast" hidden></div>
+<script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
+<script src="admin.js"></script>
+</body>
+</html>
