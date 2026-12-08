@@ -5,8 +5,6 @@ const MAX_PER_ENTRY = 30, MAX_PER_PERSON = 30, MAX_RAW = 25 * 1024 * 1024;
 const CATS = {
   추억: { sec: "연도별 추억", ph: "언제, 어디서, 무슨 일이 있었는지 적어 주세요. 사진만 올려도 괜찮아요." },
   TMI: { sec: "TMI", ph: "예) 한겨울에도 아이스 아메리카노만 드신다. 사소할수록 좋아요!" },
-  어록: { sec: "어록", ph: "예) “사람을 보자” 목사님이 하신 말 중 기억나는 한마디" },
-  여담: { sec: "여담", ph: "어디에도 안 맞는 이야기, 별명, 비하인드 등" },
 };
 const COLORS = ["#fff3b0", "#ffd6e0", "#d4f0ff", "#d9f7d6", "#eadcff"];
 const LS = localStorage, $ = (s, r = document) => r.querySelector(s);
@@ -102,13 +100,12 @@ function render() {
   const ykeys = Object.keys(years).sort((a, b) => (a === "연도 미상" ? 1 : b === "연도 미상" ? -1 : a - b));
   const toc = [["s1", "1.", "개요"], ["s2", "2.", "연도별 추억"]];
   ykeys.forEach((y, i) => toc.push([`s2-${i + 1}`, `2.${i + 1}.`, /^\d+$/.test(y) ? `${y}년` : y, 1]));
-  toc.push(["s3", "3.", "TMI"], ["s4", "4.", "어록"], ["s5", "5.", "여담"], ["s6", "6.", "롤링페이퍼"]);
+  toc.push(["s3", "3.", "TMI"], ["s6", "4.", "롤링페이퍼"]);
 
   const memHTML = ykeys.length ? ykeys.map((y, i) => `<h3 class="sec" id="s2-${i + 1}"><span class="no">2.${i + 1}.</span> ${/^\d+$/.test(y) ? y + "년" : y}${edit("추억")}</h3>`
     + years[y].map((e) => `<div class="memo" id="e-${e.id}">${e.body ? `<p class="wb">${body(e)}${fn(e)}</p>` : `<p class="wb who">${esc(e.author)}님의 사진${fn(e)}</p>`}${gal(e)}</div>`).join("")).join("")
     : empty("추억");
   const listHTML = (c) => { const xs = by(c); return xs.length ? `<ul class="wl">${xs.map((e) => `<li id="e-${e.id}">${body(e)}${yearOf(e) ? ` <span class="who">(${yearOf(e)})</span>` : ""}${fn(e)}${gal(e)}</li>`).join("")}</ul>` : empty(c); };
-  const quoteHTML = () => { const xs = by("어록"); return xs.length ? xs.map((e) => `<blockquote class="wq" id="e-${e.id}">${body(e)}${fn(e)}${gal(e)}</blockquote>`).join("") : empty("어록"); };
   const L = d.letters;
   const letterHTML = `<p class="wb">✉ 지금까지 <b>${L.length}</b>통의 편지가 도착했어요. 편지는 목사님께만 전달되고, 여기엔 보낸 사람 이름만 보여요.</p>
     <div class="rp">${L.map((l, i) => `<div class="env" style="background:${esc(l.color || COLORS[i % COLORS.length])}"><span>${esc(l.author)}</span></div>`).join("")}</div>
@@ -130,9 +127,7 @@ function render() {
     <h2 class="sec" id="s1"><span class="no">1.</span> 개요</h2>${String(P.overview || "").split(/\n\n+/).map((p) => `<p class="wb">${esc(p)}</p>`).join("")}
     <h2 class="sec" id="s2"><span class="no">2.</span> 연도별 추억${edit("추억")}</h2>${memHTML}
     <h2 class="sec" id="s3"><span class="no">3.</span> TMI${edit("TMI")}</h2>${listHTML("TMI")}
-    <h2 class="sec" id="s4"><span class="no">4.</span> 어록${edit("어록")}</h2>${quoteHTML()}
-    <h2 class="sec" id="s5"><span class="no">5.</span> 여담${edit("여담")}</h2>${listHTML("여담")}
-    <h2 class="sec" id="s6"><span class="no">6.</span> 롤링페이퍼</h2>${letterHTML}
+    <h2 class="sec" id="s6"><span class="no">4.</span> 롤링페이퍼</h2>${letterHTML}
     <div class="fns">${fns.map((e, i) => `<div id="fn-${i + 1}"><a href="#r-${i + 1}">[${i + 1}]</a> 제보: ${esc(e.author)} · ${dotDate(e.created_at)}${e.taken_at ? ` · 촬영 ${dotDate(e.taken_at)}` : ""}</div>`).join("")}</div>
   </article><div class="foot">이 문서는 링크를 받은 사람만 볼 수 있어요.</div>`;
 }

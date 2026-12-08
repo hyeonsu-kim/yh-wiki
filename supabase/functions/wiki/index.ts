@@ -6,7 +6,7 @@ const sb = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SE
 });
 const DEADLINE = Date.parse("2026-12-16T00:00:00+09:00"); // 12/15 23:59 KST 까지
 const BUCKET = "photos";
-const CATS = ["추억", "TMI", "어록", "여담"];
+const CATS = ["추억", "TMI"];
 const CORS = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
