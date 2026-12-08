@@ -80,6 +80,8 @@ function render() {
     fns.push(e); const n = fns.length;
     return `<sup class="fn"><a href="#fn-${n}" id="r-${n}">[${n}]</a></sup>${e.mine && d.open ? `<a class="del" data-del="${e.id}">[삭제]</a>` : ""}`;
   };
+  // 정보 상자는 문서 위쪽이라 주석 번호를 먼저 받는다. 행은 [항목, 값, 주석(없어도 됨)]
+  const ibox = (P.infobox || []).map(([k, v, note]) => `<tr><th class="k">${esc(k)}</th><td>${esc(v)}${note ? fn({ note }) : ""}</td></tr>`).join("");
   const yearOf = (e) => e.year || (e.taken_at ? +String(e.taken_at).slice(0, 4) : null);
   const sortKey = (e) => (e.taken_at || (yearOf(e) ? yearOf(e) + "-99" : "9999")) + e.created_at;
   const gal = (e) => e.photos.length ? `<div class="gal">${e.photos.map((p) => {
@@ -120,13 +122,13 @@ function render() {
     ${d.open ? `<div class="cta"><button class="btn" data-edit="추억">📷 사진 올리기</button><button class="btn" data-edit="TMI">✏️ TMI 쓰기</button><button class="btn" data-letter="1">✉ 편지 쓰기</button></div>
       <p class="hint cta-h">사진은 한 번에 ${MAX_PER_ENTRY}장까지, 찍은 날짜를 읽어서 시간순으로 정리돼요.</p>` : ""}
     <table class="infobox"><tr><th class="h" colspan="2">${esc(P.title)}</th></tr><tr><td class="pic" colspan="2">${pic}</td></tr>
-      ${(P.infobox || []).map(([k, v]) => `<tr><th class="k">${esc(k)}</th><td>${esc(v)}</td></tr>`).join("")}</table>
+      ${ibox}</table>
     <div class="toc"><div class="tt">목차</div>${toc.map(([id, n, t, sub]) => `<a href="#${id}" class="${sub ? "sub" : ""}"><span class="n">${n}</span>${esc(t)}</a>`).join("")}</div>
     <h2 class="sec" id="s1"><span class="no">1.</span> 개요</h2>${String(P.overview || "").split(/\n\n+/).map((p) => `<p class="wb">${esc(p)}</p>`).join("")}
     <h2 class="sec" id="s2"><span class="no">2.</span> 연도별 추억${edit("추억")}</h2>${memHTML}
     <h2 class="sec" id="s3"><span class="no">3.</span> TMI${edit("TMI")}</h2>${listHTML("TMI")}
     <h2 class="sec" id="s6"><span class="no">4.</span> 롤링페이퍼</h2>${letterHTML}
-    <div class="fns">${fns.map((e, i) => `<div id="fn-${i + 1}"><a href="#r-${i + 1}">[${i + 1}]</a> 제보: ${esc(e.author)} · ${dotDate(e.created_at)}${e.taken_at ? ` · 촬영 ${dotDate(e.taken_at)}` : ""}</div>`).join("")}</div>
+    <div class="fns">${fns.map((e, i) => `<div id="fn-${i + 1}"><a href="#r-${i + 1}">[${i + 1}]</a> ${e.note ? esc(e.note) : `제보: ${esc(e.author)} · ${dotDate(e.created_at)}${e.taken_at ? ` · 촬영 ${dotDate(e.taken_at)}` : ""}`}</div>`).join("")}</div>
   </article><div class="foot">이 문서는 링크를 받은 사람만 볼 수 있어요.</div>`;
 }
 
