@@ -128,7 +128,7 @@ Deno.serve(async (req) => {
       if (!author) return json({ error: "이름을 적어 주세요" }, 400);
       const category = CATS.includes(b.category) ? b.category : "TMI";
       const body = clean(b.body, 3000);
-      const files = (Array.isArray(b.photos) ? b.photos : []).slice(0, 10);
+      const files = (Array.isArray(b.photos) ? b.photos : []).slice(0, 30);
       if (!body && !files.length) return json({ error: "내용이나 사진을 넣어 주세요" }, 400);
       const year = Number.isInteger(b.year) && b.year >= 1980 && b.year <= 2030 ? b.year : null;
       const taken = TS.test(String(b.taken_at ?? "")) ? b.taken_at : null;

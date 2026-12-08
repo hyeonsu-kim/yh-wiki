@@ -1,7 +1,7 @@
 "use strict";
 // 추억위키: 문서 보기 + 제보(사진·TMI) + 편지. 서버는 Supabase Edge Function 하나(API).
 const API = "https://mjnvpbcztpdgttwhfhya.supabase.co/functions/v1/wiki";
-const MAX_PER_ENTRY = 10, MAX_PER_PERSON = 30, MAX_RAW = 25 * 1024 * 1024;
+const MAX_PER_ENTRY = 30, MAX_PER_PERSON = 30, MAX_RAW = 25 * 1024 * 1024;
 const CATS = {
   추억: { sec: "연도별 추억", ph: "언제, 어디서, 무슨 일이 있었는지 적어 주세요. 사진만 올려도 괜찮아요." },
   TMI: { sec: "TMI", ph: "예) 한겨울에도 아이스 아메리카노만 드신다. 사소할수록 좋아요!" },
@@ -15,8 +15,9 @@ const st = { key: null, cid: null, data: null };
 
 (function init() {
   const m = location.hash.match(/k=([A-Za-z0-9]+)/);
-  if (m) { LS.setItem("mw_key", m[1]); history.replaceState(null, "", location.pathname + location.search); }
+  if (m) LS.setItem("mw_key", m[1]);
   st.key = LS.getItem("mw_key");
+  if (!m && st.key) history.replaceState(null, "", location.pathname + location.search + "#k=" + st.key);
   st.cid = LS.getItem("mw_cid");
   if (!st.cid) { st.cid = (crypto.randomUUID ? crypto.randomUUID() : Date.now() + "-" + Math.random().toString(36).slice(2)); LS.setItem("mw_cid", st.cid); }
 })();
@@ -66,7 +67,7 @@ async function load(scrollTo) {
 }
 function gate(msg = "") {
   $("#btnEdit").hidden = $("#btnLetter").hidden = true;
-  $("#main").innerHTML = `<div class="gate"><h2 style="margin:0">추억위키</h2><p>받은 링크로 들어오면 자동으로 열려요.<br>입장 코드가 있으면 적어 주세요.</p>
+  $("#main").innerHTML = `<div class="gate"><h2 style="margin:0">추억위키</h2><p>단톡방에 올라온 링크를 눌러서 들어오면 자동으로 열려요.<br>입장 코드를 받았다면 아래에 적어 주세요.</p>
     <form id="gf"><input id="gk" autocomplete="off" placeholder="입장 코드"><button class="btn" style="width:100%">들어가기</button></form>
     <p class="err">${esc(msg)}</p></div>`;
   $("#gf").onsubmit = (ev) => { ev.preventDefault(); const k = $("#gk").value.trim(); if (!k) return; st.key = k; LS.setItem("mw_key", k); load(); };
@@ -121,6 +122,8 @@ function render() {
     <div class="meta">최근 수정 시각: ${last ? fmtTs(last) : "-"} · 제보 ${es.length}건 · 사진 ${es.reduce((a, e) => a + e.photos.length, 0)}장</div>
     <div class="cat">분류: ${(P.categories || []).map((c) => `<a>${esc(c)}</a>`).join('<span class="sep">|</span>')}</div>
     <div class="notice ${d.open ? "" : "closed"}">${d.open ? `${esc(P.notice || "")} <b>마감 ${dl.getMonth() + 1}/${dl.getDate()} (D-${Math.max(left, 0)})</b>` : "제보가 마감되었습니다. 함께해 주셔서 고맙습니다!"}</div>
+    ${d.open ? `<div class="cta"><button class="btn" data-edit="추억">📷 사진 올리기</button><button class="btn" data-edit="TMI">✏️ TMI 쓰기</button><button class="btn" data-letter="1">✉ 편지 쓰기</button></div>
+      <p class="hint cta-h">로그인 없이 이름만 적으면 돼요. 사진은 한 번에 ${MAX_PER_ENTRY}장까지, 찍은 날짜를 읽어서 시간순으로 정리돼요.</p>` : ""}
     <table class="infobox"><tr><th class="h" colspan="2">${esc(P.title)}</th></tr><tr><td class="pic" colspan="2">${pic}</td></tr>
       ${(P.infobox || []).map(([k, v]) => `<tr><th class="k">${esc(k)}</th><td>${esc(v)}</td></tr>`).join("")}</table>
     <div class="toc"><div class="tt">목차</div>${toc.map(([id, n, t, sub]) => `<a href="#${id}" class="${sub ? "sub" : ""}"><span class="n">${n}</span>${esc(t)}</a>`).join("")}</div>
@@ -283,6 +286,7 @@ function openEditor(cat = "TMI") {
     if (category === "추억" && f.year.value === "") return msg("언제 일인지 연도를 골라 주세요 (모르면 '잘 모르겠어요')", 1);
     LS.setItem("mw_name", author);
     const btns = [$("#es", m), $("#ec", m)]; btns.forEach((b) => (b.disabled = true));
+    const stay = (e) => { e.preventDefault(); e.returnValue = ""; }; addEventListener("beforeunload", stay);
     const bar = $(".prog", m), fill = $(".prog i", m); bar.hidden = !items.length;
     const steps = items.length * 2 + 1; let done = 0; const tick = () => (fill.style.width = `${(++done / steps) * 100}%`);
     try {
@@ -298,7 +302,7 @@ function openEditor(cat = "TMI") {
       let failed = 0;
       for (const u of r.uploads) {
         const out = items[u.idx].out;
-        msg(`올리는 중 ${u.idx + 1}/${items.length}`);
+        msg(`올리는 중 ${u.idx + 1}/${items.length} · 끝날 때까지 이 화면을 닫지 마세요`);
         try {
           for (const k of Object.keys(u.urls)) await putRetry(u.urls[k], out[k], k === "o" && !out.preview ? (out.o.type || "image/heic") : "image/jpeg");
         } catch (e) { failed++; logErr("upload: " + e.message, { idx: u.idx, name: items[u.idx].file.name }); }
@@ -308,12 +312,13 @@ function openEditor(cat = "TMI") {
       LS.setItem("mw_count", String(used + fin.uploaded));
       LS.removeItem("mw_draft");
       items.forEach((x) => x.url && URL.revokeObjectURL(x.url));
+      removeEventListener("beforeunload", stay);
       close();
       toast(failed || fin.missing ? `저장했어요. 사진 ${fin.missing}장은 올라가지 않았어요. 다시 시도해 주세요.` : "저장했어요. 고마워요!", 4000);
       load("e-" + r.entry_id);
     } catch (e) {
       msg("저장하지 못했어요: " + e.message, 1); logErr("submit: " + e.message, { n: items.length, category });
-      btns.forEach((b) => (b.disabled = false));
+      btns.forEach((b) => (b.disabled = false)); removeEventListener("beforeunload", stay);
     }
   };
 }

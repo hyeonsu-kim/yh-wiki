@@ -42,7 +42,10 @@ h2.sec, h3.sec { display: flex; align-items: baseline; gap: 6px; border-bottom: 
 h2.sec { font-size: 23px; }
 h3.sec { font-size: 18px; margin-top: 20px; border-bottom-color: #e3e3e3; }
 .sec .no { color: var(--g); }
-.sec .ed { margin-left: auto; font-size: 13px; font-weight: 400; }
+.sec .ed { margin-left: auto; font-size: 14px; font-weight: 400; padding: 6px 2px 6px 12px; }
+.cta { display: flex; gap: 8px; flex-wrap: wrap; margin: 0 0 4px; }
+.cta .btn { font-size: 16px; padding: 11px 18px; font-weight: 600; }
+.cta-h { margin: 2px 0 18px; }
 .wb { margin: 0 0 12px; word-break: keep-all; overflow-wrap: anywhere; }
 ul.wl { padding-left: 22px; margin: 6px 0 12px; }
 ul.wl li { margin: 4px 0; word-break: keep-all; overflow-wrap: anywhere; }
@@ -122,6 +125,7 @@ sup.fn { font-size: 11px; margin-left: 1px; }
   .gal figure, .gal img, .gal .noprev { width: calc(33.3vw - 22px); }
   .gal img, .gal .noprev { height: calc((33.3vw - 22px) * 0.75); }
   .tb { padding: 5px 8px; font-size: 13px; }
+  .cta .btn { flex: 1 1 30%; padding: 12px 4px; font-size: 15px; }
   .modal { padding: 0; }
   .mbox { border-radius: 0; min-height: 100%; }
 }
