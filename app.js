@@ -143,8 +143,22 @@ document.addEventListener("click", async (ev) => {
     try { await api("delete_own", { id: t.dataset.del }); toast("지웠어요"); load(); } catch (e) { toast("지우지 못했어요: " + e.message); logErr("delete_own: " + e.message); }
   }
 });
+// 주석: 나무위키처럼 [1] 을 누르면 바로 옆에 작은 창으로 보여 준다. 다시 누르거나 다른 곳을 누르면 닫힘
+document.addEventListener("click", (ev) => {
+  const a = ev.target.closest("sup.fn a"), pop = $("#fnpop");
+  if (!a) { if (!ev.target.closest("#fnpop")) pop.hidden = true; return; }
+  ev.preventDefault();
+  if (!pop.hidden && pop.dataset.for === a.id) { pop.hidden = true; return; }
+  const src = document.getElementById(a.getAttribute("href").slice(1)).cloneNode(true);
+  src.querySelector("a")?.remove();
+  pop.innerHTML = `<span class="n">${esc(a.textContent)}</span>${src.innerHTML.trim()}`;
+  pop.dataset.for = a.id; pop.hidden = false;
+  const r = a.getBoundingClientRect(), w = pop.offsetWidth;
+  pop.style.left = `${Math.max(8, Math.min(r.left + scrollX, scrollX + innerWidth - w - 8))}px`;
+  pop.style.top = `${r.bottom + scrollY + 6}px`;
+});
 $("#lb").onclick = () => { $("#lb").hidden = true; $("#lb img").src = ""; };
-addEventListener("keydown", (e) => { if (e.key === "Escape") { $("#lb").hidden = true; } });
+addEventListener("keydown", (e) => { if (e.key === "Escape") { $("#lb").hidden = true; $("#fnpop").hidden = true; } });
 
 function modal(title, html) {
   const m = $("#modal");
