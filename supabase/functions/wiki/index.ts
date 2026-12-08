@@ -146,15 +146,16 @@ Deno.serve(async (req) => {
         }));
         const { data: ps, error: pe } = await sb.from("photos").insert(rows).select("id,entry_id,ext,has_preview,idx");
         if (pe) throw pe;
-        for (const p of ps!.sort((x, y) => x.idx - y.idx)) {
+        // 올릴 주소를 한꺼번에 받는다 (한 장씩 차례로 받으면 30장에 몇 초 걸림)
+        uploads.push(...await Promise.all(ps!.sort((x, y) => x.idx - y.idx).map(async (p) => {
           const urls: Record<string, string> = {};
-          for (const [k, path] of Object.entries(pathsOf(p))) {
+          await Promise.all(Object.entries(pathsOf(p)).map(async ([k, path]) => {
             const { data: s, error: se } = await sb.storage.from(BUCKET).createSignedUploadUrl(path);
             if (se) throw se;
             urls[k] = s.signedUrl;
-          }
-          uploads.push({ photo_id: p.id, idx: p.idx, urls });
-        }
+          }));
+          return { photo_id: p.id, idx: p.idx, urls };
+        })));
       }
       return json({ entry_id: e.id, uploads });
     }

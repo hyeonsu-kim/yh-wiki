@@ -1,5 +1,5 @@
 "use strict";
-// 추억위키: 문서 보기 + 제보(사진·TMI) + 편지. 서버는 Supabase Edge Function 하나(API).
+// 영환위키: 문서 보기 + 제보(사진·TMI) + 편지. 서버는 Supabase Edge Function 하나(API).
 const API = "https://mjnvpbcztpdgttwhfhya.supabase.co/functions/v1/wiki";
 const MAX_PER_ENTRY = 30, MAX_PER_PERSON = 30, MAX_RAW = 25 * 1024 * 1024;
 const CATS = {
@@ -67,7 +67,7 @@ async function load(scrollTo) {
 }
 function gate(msg = "") {
   $("#btnEdit").hidden = $("#btnLetter").hidden = true;
-  $("#main").innerHTML = `<div class="gate"><h2 style="margin:0">추억위키</h2><p>단톡방에 올라온 링크를 눌러서 들어오면 자동으로 열려요.<br>입장 코드를 받았다면 아래에 적어 주세요.</p>
+  $("#main").innerHTML = `<div class="gate"><h2 style="margin:0">영환위키</h2><p>단톡방에 올라온 링크를 눌러서 들어오면 자동으로 열려요.<br>입장 코드를 받았다면 아래에 적어 주세요.</p>
     <form id="gf"><input id="gk" autocomplete="off" placeholder="입장 코드"><button class="btn" style="width:100%">들어가기</button></form>
     <p class="err">${esc(msg)}</p></div>`;
   $("#gf").onsubmit = (ev) => { ev.preventDefault(); const k = $("#gk").value.trim(); if (!k) return; st.key = k; LS.setItem("mw_key", k); load(); };
@@ -76,7 +76,7 @@ function gate(msg = "") {
 // ---------- 문서 그리기 ----------
 function render() {
   const d = st.data, P = d.profile || { title: "문서", categories: [], infobox: [], overview: "" };
-  document.title = `${P.title} - 추억위키`;
+  document.title = `${P.title} - 영환위키`;
   $("#btnEdit").hidden = $("#btnLetter").hidden = !d.open;
   const es = d.entries.slice();
   const fns = [];
@@ -123,7 +123,7 @@ function render() {
     <div class="cat">분류: ${(P.categories || []).map((c) => `<a>${esc(c)}</a>`).join('<span class="sep">|</span>')}</div>
     <div class="notice ${d.open ? "" : "closed"}">${d.open ? `${esc(P.notice || "")} <b>마감 ${dl.getMonth() + 1}/${dl.getDate()} (D-${Math.max(left, 0)})</b>` : "제보가 마감되었습니다. 함께해 주셔서 고맙습니다!"}</div>
     ${d.open ? `<div class="cta"><button class="btn" data-edit="추억">📷 사진 올리기</button><button class="btn" data-edit="TMI">✏️ TMI 쓰기</button><button class="btn" data-letter="1">✉ 편지 쓰기</button></div>
-      <p class="hint cta-h">로그인 없이 이름만 적으면 돼요. 사진은 한 번에 ${MAX_PER_ENTRY}장까지, 찍은 날짜를 읽어서 시간순으로 정리돼요.</p>` : ""}
+      <p class="hint cta-h">사진은 한 번에 ${MAX_PER_ENTRY}장까지, 찍은 날짜를 읽어서 시간순으로 정리돼요.</p>` : ""}
     <table class="infobox"><tr><th class="h" colspan="2">${esc(P.title)}</th></tr><tr><td class="pic" colspan="2">${pic}</td></tr>
       ${(P.infobox || []).map(([k, v]) => `<tr><th class="k">${esc(k)}</th><td>${esc(v)}</td></tr>`).join("")}</table>
     <div class="toc"><div class="tt">목차</div>${toc.map(([id, n, t, sub]) => `<a href="#${id}" class="${sub ? "sub" : ""}"><span class="n">${n}</span>${esc(t)}</a>`).join("")}</div>
@@ -176,12 +176,13 @@ function loadImg(blob) {
 function loadScript(src) {
   return new Promise((res, rej) => { if (document.querySelector(`script[src="${src}"]`)) return res(); const s = document.createElement("script"); s.src = src; s.onload = res; s.onerror = () => rej(new Error("script")); document.head.appendChild(s); });
 }
-function toJpeg(im, L, q) {
-  const W = im.naturalWidth, H = im.naturalHeight, s = Math.min(1, L / Math.max(W, H));
+function scaled(src, L) {
+  const W = src.naturalWidth || src.width, H = src.naturalHeight || src.height, s = Math.min(1, L / Math.max(W, H));
   const c = document.createElement("canvas"); c.width = Math.round(W * s); c.height = Math.round(H * s);
-  c.getContext("2d").drawImage(im, 0, 0, c.width, c.height);
-  return new Promise((res, rej) => c.toBlob((b) => (b ? res(b) : rej(new Error("toBlob"))), "image/jpeg", q));
+  const g = c.getContext("2d"); g.imageSmoothingQuality = "high"; g.drawImage(src, 0, 0, c.width, c.height);
+  return c;
 }
+const toBlob = (c, q) => new Promise((res, rej) => c.toBlob((b) => (b ? res(b) : rej(new Error("toBlob"))), "image/jpeg", q));
 async function prepare(file) {
   let im;
   try { im = await loadImg(file); } catch (e) {
@@ -196,7 +197,8 @@ async function prepare(file) {
       return { o: file, ext: "heic", preview: false };
     }
   }
-  const o = await toJpeg(im, 2400, 0.86), v = await toJpeg(im, 1200, 0.8), t = await toJpeg(im, 400, 0.75);
+  const co = scaled(im, 2400), cv = scaled(co, 1200), ct = scaled(cv, 400);
+  const [o, v, t] = await Promise.all([toBlob(co, 0.86), toBlob(cv, 0.8), toBlob(ct, 0.75)]);
   return { o, v, t, w: im.naturalWidth, h: im.naturalHeight, ext: "jpg", preview: true };
 }
 async function readDate(file) {
@@ -234,12 +236,13 @@ function openEditor(cat = "TMI") {
     <label class="f">사진 <span class="hint">(한 번에 ${MAX_PER_ENTRY}장, 한 사람 ${MAX_PER_PERSON}장까지 · 지금까지 ${used}장)</span></label>
     <div class="drop" id="drop">📷 사진을 여기로 끌어다 놓거나 <u>눌러서 고르세요</u><br><span class="hint">컴퓨터에서는 붙여넣기(Ctrl/Cmd+V)도 돼요</span><input type="file" id="fi" accept="image/*,.heic,.heif" multiple hidden></div>
     <div class="thumbs" id="ths"></div>
-    <label class="f">언제 일인가요?</label><select name="year"><option value="">선택</option>${Array.from({ length: yNow - 2009 }, (_, i) => yNow - i).map((y) => `<option value="${y}">${y}년</option>`).join("")}<option value="0">잘 모르겠어요</option></select>
+    <label class="f">언제 일인가요?</label><select name="year"><option value="">선택</option><option value="0">잘 모르겠어요</option>${Array.from({ length: yNow - 2020 }, (_, i) => yNow - i).map((y) => `<option value="${y}">${y}년</option>`).join("")}</select>
     <div class="hint" id="yh">사진에 촬영 날짜가 있으면 자동으로 채워지고, 시간순으로 정리돼요.</div>
     <div class="prog" hidden><i></i></div>
     <div class="mact"><span class="msg" id="em"></span><button type="button" class="btn gray" id="ec">취소</button><button class="btn" id="es">저장</button></div>
   </form>`);
   const f = $("#ef", m), items = [];
+  let chain = Promise.resolve();
   const ta = f.body, bc = $("#bc", m);
   const upd = () => { bc.textContent = ta.value.length; LS.setItem("mw_draft", JSON.stringify({ body: ta.value })); };
   ta.oninput = upd; upd();
@@ -256,6 +259,7 @@ function openEditor(cat = "TMI") {
   };
   const autoYear = () => {
     const ds = items.map((x) => x.taken).filter(Boolean).sort();
+    if (ds.length && ![...f.year.options].some((o) => o.value === ds[0].slice(0, 4))) f.year.add(new Option(ds[0].slice(0, 4) + "년", ds[0].slice(0, 4)));
     if (ds.length) { f.year.value = ds[0].slice(0, 4); $("#yh", m).textContent = `사진 날짜로 채웠어요 (${dotDate(ds[0])}). 다르면 바꿔 주세요.`; }
   };
   const add = async (files) => {
@@ -266,6 +270,7 @@ function openEditor(cat = "TMI") {
       const safari = /^((?!chrome|crios|fxios|android|edg).)*safari/i.test(navigator.userAgent);
       const it = { file, taken: undefined, url: isHeic(file) && !safari ? null : URL.createObjectURL(file) };
       items.push(it); drawThumbs();
+      it.ready = chain = chain.then(async () => { if (items.includes(it)) try { it.out = await prepare(file); } catch (e) { it.err = e; } });
       it.taken = await readDate(file); drawThumbs(); autoYear();
     }
   };
@@ -292,22 +297,26 @@ function openEditor(cat = "TMI") {
     try {
       for (let i = 0; i < items.length; i++) {
         msg(`사진 준비 중 ${i + 1}/${items.length}`);
-        try { items[i].out = await prepare(items[i].file); } catch (e) { logErr("prepare: " + e.message, { name: items[i].file.name, type: items[i].file.type, size: items[i].file.size }); throw new Error(`${items[i].file.name}: ${e.message}`); }
+        await items[i].ready; const e = items[i].err;
+        if (e) { logErr("prepare: " + e.message, { name: items[i].file.name, type: items[i].file.type, size: items[i].file.size }); throw new Error(`${items[i].file.name}: ${e.message}`); }
         tick();
       }
       const dates = items.map((x) => x.taken).filter(Boolean).sort();
       const year = f.year.value === "" || f.year.value === "0" ? null : +f.year.value;
       const r = await api("create_entry", { author, category, body, year, taken_at: dates[0] || null,
         photos: items.map((x) => ({ ext: x.out.ext, preview: x.out.preview, w: x.out.w, h: x.out.h, bytes: x.file.size, name: x.file.name, taken_at: x.taken })) });
-      let failed = 0;
-      for (const u of r.uploads) {
-        const out = items[u.idx].out;
-        msg(`올리는 중 ${u.idx + 1}/${items.length} · 끝날 때까지 이 화면을 닫지 마세요`);
-        try {
-          for (const k of Object.keys(u.urls)) await putRetry(u.urls[k], out[k], k === "o" && !out.preview ? (out.o.type || "image/heic") : "image/jpeg");
-        } catch (e) { failed++; logErr("upload: " + e.message, { idx: u.idx, name: items[u.idx].file.name }); }
-        tick();
-      }
+      let failed = 0, next = 0, sent = 0;
+      msg(`올리는 중 0/${items.length} · 끝날 때까지 이 화면을 닫지 마세요`);
+      const worker = async () => {
+        while (next < r.uploads.length) {
+          const u = r.uploads[next++], out = items[u.idx].out;
+          try {
+            await Promise.all(Object.keys(u.urls).map((k) => putRetry(u.urls[k], out[k], k === "o" && !out.preview ? (out.o.type || "image/heic") : "image/jpeg")));
+          } catch (e) { failed++; logErr("upload: " + e.message, { idx: u.idx, name: items[u.idx].file.name }); }
+          msg(`올리는 중 ${++sent}/${items.length} · 끝날 때까지 이 화면을 닫지 마세요`); tick();
+        }
+      };
+      await Promise.all([worker(), worker(), worker()]);
       const fin = await api("finish_entry", { entry_id: r.entry_id }); tick();
       LS.setItem("mw_count", String(used + fin.uploaded));
       LS.removeItem("mw_draft");

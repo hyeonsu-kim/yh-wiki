@@ -81,7 +81,7 @@ async function zipAll() {
   z.file("편지.txt", D.letters.map((l) => `■ ${l.author} (${day(l.created_at)})\n${l.body}\n`).join("\n"));
   $("#zs").textContent = "ZIP 만드는 중…";
   const blob = await z.generateAsync({ type: "blob" });
-  const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = `추억위키_${new Date().toISOString().slice(0, 10)}.zip`; a.click();
+  const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = `영환위키_${new Date().toISOString().slice(0, 10)}.zip`; a.click();
   $("#zs").textContent = `완료 (${(blob.size / 1e6).toFixed(0)}MB)`;
 }
 load();
