@@ -81,7 +81,7 @@ function render() {
     return `<sup class="fn"><a href="#fn-${n}" id="r-${n}">[${n}]</a></sup>${e.mine && d.open ? `<a class="del" data-del="${e.id}">[삭제]</a>` : ""}`;
   };
   // 정보 상자는 문서 위쪽이라 주석 번호를 먼저 받는다. 행은 [항목, 값, 주석(없어도 됨)]
-  const ibox = (P.infobox || []).map(([k, v, note]) => `<tr><th class="k">${esc(k)}</th><td>${esc(v)}${note ? fn({ note }) : ""}</td></tr>`).join("");
+  const ibox = (P.infobox || []).map(([k, v, note]) => `<tr><th class="k">${esc(k)}</th><td>${esc(v).replace(/\n/g, "<br>")}${note ? fn({ note }) : ""}</td></tr>`).join("");
   const yearOf = (e) => e.year || (e.taken_at ? +String(e.taken_at).slice(0, 4) : null);
   const sortKey = (e) => (e.taken_at || (yearOf(e) ? yearOf(e) + "-99" : "9999")) + e.created_at;
   const gal = (e) => e.photos.length ? `<div class="gal">${e.photos.map((p) => {
@@ -107,8 +107,7 @@ function render() {
     : empty("추억");
   const listHTML = (c) => { const xs = by(c); return xs.length ? `<ul class="wl">${xs.map((e) => `<li id="e-${e.id}">${body(e)}${yearOf(e) ? ` <span class="who">(${yearOf(e)})</span>` : ""}${fn(e)}${gal(e)}</li>`).join("")}</ul>` : empty(c); };
   const L = d.letters;
-  const letterHTML = `<p class="wb">✉ 지금까지 <b>${L.length}</b>통의 편지가 도착했어요. 편지는 목사님께만 전달되고, 여기엔 보낸 사람 이름만 보여요.</p>
-    <div class="rp">${L.map((l, i) => `<div class="env" style="background:${esc(l.color || COLORS[i % COLORS.length])}"><span>${esc(l.author)}</span></div>`).join("")}</div>
+  const letterHTML = `    <div class="rp">${L.map((l, i) => `<div class="env" style="background:${esc(l.color || COLORS[i % COLORS.length])}"><span>${esc(l.author)}</span></div>`).join("")}</div>
     ${d.open ? `<button class="btn" data-letter="1">✉ 편지 쓰기</button>` : ""}`;
 
   const last = es.length ? new Date(Math.max(...es.map((e) => +new Date(e.created_at)))) : null;
