@@ -77,13 +77,14 @@ function render() {
   const d = st.data, P = d.profile || { title: "문서", categories: [], infobox: [], overview: "" };
   document.title = `${P.title} - 영환위키`;
   const es = d.entries.slice();
+  // 주석은 올린 사람이 '주석' 칸에 적었을 때만 단다 (정보 상자 행의 주석도 같은 방식)
   const fns = [];
-  const fn = (e) => {
-    fns.push(e); const n = fns.length;
-    return `<sup class="fn"><a href="#fn-${n}" id="r-${n}">[${n}]</a></sup>${e.mine && d.open ? `<a class="del" data-del="${e.id}">[삭제]</a>` : ""}`;
-  };
+  const fn = (note) => { fns.push(note); const n = fns.length; return `<sup class="fn"><a href="#fn-${n}" id="r-${n}">[${n}]</a></sup>`; };
+  const tail = (e) => `${e.note ? fn(e.note) : ""}${e.mine && d.open ? `<a class="del" data-del="${e.id}">[삭제]</a>` : ""}`;
+  // 글은 '{이름}: {내용}'. 관리자가 넣은 글은 이름 없이
+  const line = (e) => (e.body ? `${e.author === "관리자" ? "" : `<b>${esc(e.author)}</b>: `}${body(e)}` : `<span class="who">${esc(e.author)}님의 사진</span>`);
   // 정보 상자는 문서 위쪽이라 주석 번호를 먼저 받는다. 행은 [항목, 값, 주석(없어도 됨)]
-  const ibox = (P.infobox || []).map(([k, v, note]) => `<tr><th class="k">${esc(k)}</th><td>${esc(v).replace(/\n/g, "<br>")}${note ? fn({ note }) : ""}</td></tr>`).join("");
+  const ibox = (P.infobox || []).map(([k, v, note]) => `<tr><th class="k">${esc(k)}</th><td>${esc(v).replace(/\n/g, "<br>")}${note ? fn(note) : ""}</td></tr>`).join("");
   const yearOf = (e) => e.year || (e.taken_at ? +String(e.taken_at).slice(0, 4) : null);
   const sortKey = (e) => (e.taken_at || (yearOf(e) ? yearOf(e) + "-99" : "9999")) + e.created_at;
   const gal = (e) => e.photos.length ? `<div class="gal">${e.photos.map((p) => {
@@ -105,10 +106,10 @@ function render() {
   toc.push(["s3", "3.", "TMI"], ["s4", "4.", "어록집"]);
 
   const memHTML = ykeys.length ? ykeys.map((y, i) => `<h3 class="sec" id="s2-${i + 1}"><span class="no">2.${i + 1}.</span> ${/^\d+$/.test(y) ? y + "년" : y}${edit("추억")}</h3>`
-    + years[y].map((e) => `<div class="memo" id="e-${e.id}">${e.body ? `<p class="wb">${body(e)}${fn(e)}</p>` : `<p class="wb who">${esc(e.author)}님의 사진${fn(e)}</p>`}${gal(e)}</div>`).join("")).join("")
+    + years[y].map((e) => `<div class="memo" id="e-${e.id}"><p class="wb">${line(e)}${tail(e)}</p>${gal(e)}</div>`).join("")).join("")
     : empty("추억");
-  const quoteHTML = () => { const xs = by("어록"); return xs.length ? xs.map((e) => `<blockquote class="wq" id="e-${e.id}">${body(e)}${fn(e)}${gal(e)}</blockquote>`).join("") : empty("어록"); };
-  const listHTML = (c) => { const xs = by(c); return xs.length ? `<ul class="wl">${xs.map((e) => `<li id="e-${e.id}">${body(e)}${yearOf(e) ? ` <span class="who">(${yearOf(e)})</span>` : ""}${fn(e)}${gal(e)}</li>`).join("")}</ul>` : empty(c); };
+  const quoteHTML = () => { const xs = by("어록"); return xs.length ? xs.map((e) => `<blockquote class="wq" id="e-${e.id}">${line(e)}${tail(e)}${gal(e)}</blockquote>`).join("") : empty("어록"); };
+  const listHTML = (c) => { const xs = by(c); return xs.length ? `<ul class="wl">${xs.map((e) => `<li id="e-${e.id}">${line(e)}${yearOf(e) ? ` <span class="who">(${yearOf(e)})</span>` : ""}${tail(e)}${gal(e)}</li>`).join("")}</ul>` : empty(c); };
 
   const last = es.length ? new Date(Math.max(...es.map((e) => +new Date(e.created_at)))) : null;
   // D-day 는 날짜끼리 뺀다 (일요일 12/13 → 목요일 12/17 = D-4)
@@ -129,7 +130,7 @@ function render() {
     <h2 class="sec" id="s2"><span class="no">2.</span> 그와의 추억${edit("추억")}</h2>${memHTML}
     <h2 class="sec" id="s3"><span class="no">3.</span> TMI${edit("TMI")}</h2>${listHTML("TMI")}
     <h2 class="sec" id="s4"><span class="no">4.</span> 어록집${edit("어록")}</h2>${quoteHTML()}
-    <div class="fns">${fns.map((e, i) => `<div id="fn-${i + 1}"><a href="#r-${i + 1}">[${i + 1}]</a> ${e.note ? esc(e.note) : `제보: ${esc(e.author)} · ${dotDate(e.created_at)}${e.taken_at ? ` · 촬영 ${dotDate(e.taken_at)}` : ""}`}</div>`).join("")}</div>
+    ${fns.length ? `<div class="fns">${fns.map((note, i) => `<div id="fn-${i + 1}"><a href="#r-${i + 1}">[${i + 1}]</a> ${esc(note)}</div>`).join("")}</div>` : ""}
   </article><div class="foot">이 문서는 링크를 받은 사람만 볼 수 있어요.</div>`;
 }
 
@@ -300,6 +301,7 @@ function openEditor(cat = "TMI") {
     <label class="f">이름</label><input type="text" name="author" maxlength="30" value="${esc(LS.getItem("mw_name") || "")}" placeholder="실명 또는 다들 아는 이름">
     <label class="f">어디에 넣을까요?</label><div class="cats">${Object.keys(CATS).map((c) => `<label class="${c === cat ? "on" : ""}"><input type="radio" name="cat" value="${c}" ${c === cat ? "checked" : ""}>${c}</label>`).join("")}</div>
     <label class="f">내용</label><textarea name="body" rows="6" maxlength="3000" placeholder="${esc(CATS[cat].ph)}">${esc(draft.body || "")}</textarea><div class="cnt"><span id="bc">0</span>/3000</div>
+    <label class="f">주석 <span class="hint">(선택 · 채우면 글 끝에 [1]처럼 주석으로 달려요)</span></label><input type="text" name="note" maxlength="500" placeholder="예) 2024 여름수련회 때 / 덧붙이고 싶은 설명">
     <label class="f">사진 <span class="hint">(한 번에 ${MAX_PER_ENTRY}장, 한 사람 ${MAX_PER_PERSON}장까지 · 지금까지 ${used}장)</span></label>
     ${dropHTML}
     <label class="f">언제 일인가요?</label><select name="year"><option value="">선택</option><option value="0">잘 모르겠어요</option>${Array.from({ length: yNow - 2020 }, (_, i) => yNow - i).map((y) => `<option value="${y}">${y}년</option>`).join("")}</select>
@@ -341,7 +343,7 @@ function openEditor(cat = "TMI") {
       await waitReady(items, msg, tick);
       const dates = items.map((x) => x.taken).filter(Boolean).sort();
       const year = f.year.value === "" || f.year.value === "0" ? null : +f.year.value;
-      const r = await api("create_entry", { author, category, body, year, taken_at: dates[0] || null,
+      const r = await api("create_entry", { author, category, body, note: f.note.value.trim(), year, taken_at: dates[0] || null,
         photos: photoMeta(items) });
       const failed = await sendPhotos(items, r.uploads, msg, tick);
       const fin = await api("finish_entry", { entry_id: r.entry_id }); tick();

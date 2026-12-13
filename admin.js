@@ -38,7 +38,7 @@ function render() {
     <p><button class="btn" id="zip">전체 내려받기 (ZIP)</button> <button class="btn gray" id="rf">새로고침</button> <span id="zs" class="hint"></span></p></div>
   <div class="adm"><h2>제보</h2><table class="t"><tr><th>올린 때</th><th>이름</th><th>분류</th><th>연도·촬영</th><th>내용</th><th>사진</th><th></th></tr>
     ${es.slice().reverse().map((e) => `<tr class="${e.hidden ? "hid" : ""}"><td>${day(e.created_at)}</td><td>${esc(e.author)}</td><td>${e.category}${e.status === "pending" ? "<br><span class=err>업로드 미완</span>" : ""}</td>
-      <td>${e.year || ""}${e.taken_at ? "<br>" + day(e.taken_at) : ""}</td><td style="max-width:320px;white-space:pre-wrap">${esc(e.body)}</td>
+      <td>${e.year || ""}${e.taken_at ? "<br>" + day(e.taken_at) : ""}</td><td style="max-width:320px;white-space:pre-wrap">${esc(e.body)}${e.note ? `\n<span class="hint">주석: ${esc(e.note)}</span>` : ""}</td>
       <td><div class="mini">${e.photos.map((p) => `<div>${p.t ? `<img src="${esc(p.t)}" data-v="${esc(p.v)}" class="${p.id === D.profile_photo_id ? "pf" : ""}">` : `<a href="${esc(p.o)}">원본(${esc(p.ext)})</a>`}<a data-pf="${p.id}">대표</a></div>`).join("")}</div></td>
       <td><button class="btn gray sm" data-hide="${e.id}" data-h="${e.hidden ? "" : "1"}">${e.hidden ? "보이기" : "숨기기"}</button><br><button class="btn gray sm" data-del="${e.id}">삭제</button></td></tr>`).join("")}</table></div>
   <div class="adm"><h2>편지 (${D.letters.length})</h2>${D.letters.map((l) => `<div class="lt" style="background:${esc(l.color || "#fff3b0")}"><b>${esc(l.author)}</b> <span class="hint">${day(l.created_at)}</span> <button class="btn gray sm" data-dl="${l.id}">삭제</button>\n${esc(l.body)}${l.photos.length ? `<div class="mini">${l.photos.map((p) => `<div>${p.t ? `<img src="${esc(p.t)}" data-v="${esc(p.v)}">` : `<a href="${esc(p.o)}">원본(${esc(p.ext)})</a>`}</div>`).join("")}</div>` : ""}</div>`).join("") || '<p class="empty">아직 없어요</p>'}</div>
@@ -63,7 +63,7 @@ $("#lb").onclick = () => ($("#lb").hidden = true);
 
 async function zipAll() {
   const z = new JSZip(), es = D.entries, safe = (s) => String(s).replace(/[\\/:*?"<>|\s]+/g, "_").slice(0, 30);
-  const rows = [["올린때", "이름", "분류", "연도", "촬영", "내용", "사진파일", "숨김"]];
+  const rows = [["올린때", "이름", "분류", "연도", "촬영", "내용", "주석", "사진파일", "숨김"]];
   let n = 0, tot = es.reduce((a, e) => a + e.photos.length, 0) + D.letters.reduce((a, l) => a + l.photos.length, 0);
   for (const e of es) {
     const files = [];
@@ -74,7 +74,7 @@ async function zipAll() {
       $("#zs").textContent = `사진 받는 중 ${++n}/${tot}`;
       const r = await fetch(p.o); z.file(name, await r.blob()); files.push(name);
     }
-    rows.push([day(e.created_at), e.author, e.category, e.year || "", day(e.taken_at), e.body, files.join(" "), e.hidden ? "숨김" : ""]);
+    rows.push([day(e.created_at), e.author, e.category, e.year || "", day(e.taken_at), e.body, e.note || "", files.join(" "), e.hidden ? "숨김" : ""]);
   }
   const csv = rows.map((r) => r.map((c) => `"${String(c ?? "").replace(/"/g, '""')}"`).join(",")).join("\r\n");
   z.file("제보목록.csv", "﻿" + csv);

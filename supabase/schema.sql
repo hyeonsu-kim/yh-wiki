@@ -27,3 +27,6 @@ alter table public.photos alter column entry_id drop not null;
 alter table public.photos add column letter_id uuid references public.letters(id) on delete cascade;
 alter table public.photos add constraint photos_one_owner check (num_nonnulls(entry_id, letter_id) = 1);
 create index on public.photos(letter_id);
+
+-- 2026-12-13: 올릴 때 적는 주석 (채우면 글 끝에 [n] 주석으로 보임)
+alter table public.entries add column note text check (char_length(note) <= 500);

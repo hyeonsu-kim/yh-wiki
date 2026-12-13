@@ -84,7 +84,7 @@ async function markUploaded(col: "entry_id" | "letter_id", id: string, dir: stri
 async function list(admin: boolean, clientId: string) {
   const cfg = Object.fromEntries(((await sb.from("app_config").select("k,v").in("k", ["profile", "profile_photo"])).data ?? [])
     .map((r) => [r.k, r.v]));
-  let q = sb.from("entries").select("id,created_at,author,category,body,year,taken_at,hidden,status,client_id").order("created_at");
+  let q = sb.from("entries").select("id,created_at,author,category,body,note,year,taken_at,hidden,status,client_id").order("created_at");
   if (!admin) q = q.eq("status", "done").eq("hidden", false);
   const { data: entries, error } = await q;
   if (error) throw error;
@@ -130,7 +130,7 @@ async function list(admin: boolean, clientId: string) {
     profile: cfg.profile ? JSON.parse(cfg.profile) : null,
     profile_photo: prof ? url[pathsOf(prof).v ?? pathsOf(prof).o] ?? null : null,
     entries: (entries ?? []).map((e) => ({
-      id: e.id, created_at: e.created_at, author: e.author, category: e.category, body: e.body, year: e.year,
+      id: e.id, created_at: e.created_at, author: e.author, category: e.category, body: e.body, note: e.note, year: e.year,
       taken_at: e.taken_at, mine: !!clientId && e.client_id === clientId,
       ...(admin ? { hidden: e.hidden, status: e.status } : {}),
       photos: byEntry[e.id] ?? [],
@@ -176,13 +176,13 @@ Deno.serve(async (req) => {
       const author = clean(b.author, 30);
       if (!author) return json({ error: "이름을 적어 주세요" }, 400);
       const category = CATS.includes(b.category) ? b.category : "TMI";
-      const body = clean(b.body, 3000);
+      const body = clean(b.body, 3000), note = clean(b.note, 500) || null; // 주석: 채우면 글 끝에 [n] 으로 달림
       const files = (Array.isArray(b.photos) ? b.photos : []).slice(0, 30);
       if (!body && !files.length) return json({ error: "내용이나 사진을 넣어 주세요" }, 400);
       const year = Number.isInteger(b.year) && b.year >= 1980 && b.year <= 2030 ? b.year : null;
       const taken = TS.test(String(b.taken_at ?? "")) ? b.taken_at : null;
       const { data: e, error } = await sb.from("entries").insert({
-        author, category, body, year, taken_at: taken, client_id: clientId || null, status: files.length ? "pending" : "done",
+        author, category, body, note, year, taken_at: taken, client_id: clientId || null, status: files.length ? "pending" : "done",
       }).select("id").single();
       if (error) throw error;
       const uploads = files.length ? await addPhotos({ entry_id: e.id }, files) : [];

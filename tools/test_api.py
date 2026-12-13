@@ -18,7 +18,7 @@ K, A, res = S["VIEW_KEY"], S["ADMIN_PASSWORD"], []
 def check(name, cond, extra=""): res.append(bool(cond)); print(("OK  " if cond else "FAIL"), name, extra)
 s, d = call(action="list", key="wrong"); check("틀린 키 거절", s == 401, s)
 s, d = call(action="list", key=K, client_id="c1"); check("목록", s == 200 and bool(d["profile"]["title"]), (s, d.get("open")))
-s, d = call(action="create_entry", key=K, client_id="c1", author="시험", category="TMI", body="시험 TMI"); check("글만 올리기", s == 200, s)
+s, d = call(action="create_entry", key=K, client_id="c1", author="시험", category="TMI", body="시험 TMI", note="시험 주석"); check("글만 올리기", s == 200, s)
 e1 = d.get("entry_id")
 s, d = call(action="create_entry", key=K, client_id="c1", author="시험", category="추억", body="사진 시험", year=2023,
             taken_at="2023-05-21 10:00:00", photos=[{"ext": "jpg", "w": 2400, "h": 1800, "bytes": 1, "name": "a.jpg", "taken_at": "2023-05-21 10:00:00"}])
@@ -30,6 +30,7 @@ s, d = call(action="finish_entry", key=K, entry_id=e2); check("마무리", s == 
 s, d = call(action="list", key=K, client_id="c1")
 mine = [e for e in d["entries"] if e["id"] in (e1, e2)]
 check("목록에 둘 다", len(mine) == 2 and all(e["mine"] for e in mine), len(mine))
+check("주석 저장", next(e for e in mine if e["id"] == e1)["note"] == "시험 주석" and next(e for e in mine if e["id"] == e2)["note"] is None)
 p = next(e for e in mine if e["id"] == e2)["photos"][0]
 check("일반 사용자에겐 원본 URL 없음", p["o"] is None and p["t"] and p["v"])
 with urllib.request.urlopen(p["t"], timeout=30) as x: check("미리보기 내려받기", x.status == 200 and len(x.read()) > 500)
