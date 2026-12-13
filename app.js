@@ -109,7 +109,9 @@ function render() {
   const listHTML = (c) => { const xs = by(c); return xs.length ? `<ul class="wl">${xs.map((e) => `<li id="e-${e.id}">${body(e)}${yearOf(e) ? ` <span class="who">(${yearOf(e)})</span>` : ""}${fn(e)}${gal(e)}</li>`).join("")}</ul>` : empty(c); };
 
   const last = es.length ? new Date(Math.max(...es.map((e) => +new Date(e.created_at)))) : null;
-  const dl = new Date(d.deadline - 1), left = Math.ceil((d.deadline - d.now) / 864e5);
+  // D-day 는 날짜끼리 뺀다 (일요일 12/13 → 목요일 12/17 = D-4)
+  const dl = new Date(d.deadline - 1), now = new Date(d.now);
+  const left = Math.round((new Date(dl.getFullYear(), dl.getMonth(), dl.getDate()) - new Date(now.getFullYear(), now.getMonth(), now.getDate())) / 864e5);
   const pic = d.profile_photo ? `<img src="${esc(d.profile_photo)}" data-v="${esc(d.profile_photo)}" data-cap="${esc(P.title)}" alt="">` : `<div class="ph0">대표 사진 자리</div>`;
   $("#main").innerHTML = `<article>
     <h1 class="title">${esc(P.title)}${P.subtitle ? `<small>(${esc(P.subtitle)})</small>` : ""}</h1>
