@@ -6,6 +6,7 @@ const MAX_PER_ENTRY = 30, MAX_PER_PERSON = 30, MAX_RAW = 25 * 1024 * 1024;
 const CATS = {
   추억: { sec: "그와의 추억", ph: "언제, 어디서, 무슨 일이 있었는지 적어 주세요. 사진만 올려도 괜찮아요." },
   TMI: { sec: "TMI", ph: "예) 한겨울에도 아이스 아메리카노만 드신다. 사소할수록 좋아요!" },
+  어록: { sec: "어록집", ph: "예) 이것만 말하고 진짜 끝낼게요. 목사님이 하신 말 중 기억나는 한마디" },
 };
 const LS = localStorage, $ = (s, r = document) => r.querySelector(s);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -101,11 +102,12 @@ function render() {
   const ykeys = Object.keys(years).sort((a, b) => (a === "연도 미상" ? 1 : b === "연도 미상" ? -1 : a - b));
   const toc = [["s1", "1.", "개요"], ["s2", "2.", "그와의 추억"]];
   ykeys.forEach((y, i) => toc.push([`s2-${i + 1}`, `2.${i + 1}.`, /^\d+$/.test(y) ? `${y}년` : y, 1]));
-  toc.push(["s3", "3.", "TMI"]);
+  toc.push(["s3", "3.", "TMI"], ["s4", "4.", "어록집"]);
 
   const memHTML = ykeys.length ? ykeys.map((y, i) => `<h3 class="sec" id="s2-${i + 1}"><span class="no">2.${i + 1}.</span> ${/^\d+$/.test(y) ? y + "년" : y}${edit("추억")}</h3>`
     + years[y].map((e) => `<div class="memo" id="e-${e.id}">${e.body ? `<p class="wb">${body(e)}${fn(e)}</p>` : `<p class="wb who">${esc(e.author)}님의 사진${fn(e)}</p>`}${gal(e)}</div>`).join("")).join("")
     : empty("추억");
+  const quoteHTML = () => { const xs = by("어록"); return xs.length ? xs.map((e) => `<blockquote class="wq" id="e-${e.id}">${body(e)}${fn(e)}${gal(e)}</blockquote>`).join("") : empty("어록"); };
   const listHTML = (c) => { const xs = by(c); return xs.length ? `<ul class="wl">${xs.map((e) => `<li id="e-${e.id}">${body(e)}${yearOf(e) ? ` <span class="who">(${yearOf(e)})</span>` : ""}${fn(e)}${gal(e)}</li>`).join("")}</ul>` : empty(c); };
 
   const last = es.length ? new Date(Math.max(...es.map((e) => +new Date(e.created_at)))) : null;
@@ -118,7 +120,7 @@ function render() {
     <div class="meta">최근 수정 시각: ${last ? fmtTs(last) : "-"} · 제보 ${es.length}건 · 사진 ${es.reduce((a, e) => a + e.photos.length, 0)}장</div>
     <div class="cat">분류: ${(P.categories || []).map((c) => `<a>${esc(c)}</a>`).join('<span class="sep">|</span>')}</div>
     <div class="notice ${d.open ? "" : "closed"}">${d.open ? `${esc(P.notice || "")} <b>마감 ${dl.getMonth() + 1}/${dl.getDate()} (D-${Math.max(left, 0)})</b>` : "제보가 마감되었습니다. 함께해 주셔서 고맙습니다!"}</div>
-    ${d.open ? `<div class="cta"><button class="btn" data-edit="추억">📷 사진 올리기</button><button class="btn" data-edit="TMI">✏️ TMI 쓰기</button></div>
+    ${d.open ? `<div class="cta"><button class="btn" data-edit="추억">📷 사진 올리기</button><button class="btn" data-edit="TMI">✏️ TMI 쓰기</button><button class="btn" data-edit="어록">💬 어록 쓰기</button></div>
       <p class="hint cta-h">사진은 한 번에 ${MAX_PER_ENTRY}장까지, 찍은 날짜를 읽어서 시간순으로 정리돼요.</p>` : ""}
     <table class="infobox"><tr><th class="h" colspan="2">${esc(P.title)}</th></tr><tr><td class="pic" colspan="2">${pic}</td></tr>
       ${ibox}</table>
@@ -126,6 +128,7 @@ function render() {
     <h2 class="sec" id="s1"><span class="no">1.</span> 개요</h2>${String(P.overview || "").split(/\n\n+/).map((p) => `<p class="wb">${esc(p)}</p>`).join("")}
     <h2 class="sec" id="s2"><span class="no">2.</span> 그와의 추억${edit("추억")}</h2>${memHTML}
     <h2 class="sec" id="s3"><span class="no">3.</span> TMI${edit("TMI")}</h2>${listHTML("TMI")}
+    <h2 class="sec" id="s4"><span class="no">4.</span> 어록집${edit("어록")}</h2>${quoteHTML()}
     <div class="fns">${fns.map((e, i) => `<div id="fn-${i + 1}"><a href="#r-${i + 1}">[${i + 1}]</a> ${e.note ? esc(e.note) : `제보: ${esc(e.author)} · ${dotDate(e.created_at)}${e.taken_at ? ` · 촬영 ${dotDate(e.taken_at)}` : ""}`}</div>`).join("")}</div>
   </article><div class="foot">이 문서는 링크를 받은 사람만 볼 수 있어요.</div>`;
 }
