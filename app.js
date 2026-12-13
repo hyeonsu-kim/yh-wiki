@@ -4,7 +4,7 @@ const PAGE = document.body.dataset.page === "letter" ? "letter" : "wiki";
 const API = "https://mjnvpbcztpdgttwhfhya.supabase.co/functions/v1/wiki";
 const MAX_PER_ENTRY = 30, MAX_PER_PERSON = 30, MAX_RAW = 25 * 1024 * 1024;
 const CATS = {
-  추억: { sec: "연도별 추억", ph: "언제, 어디서, 무슨 일이 있었는지 적어 주세요. 사진만 올려도 괜찮아요." },
+  추억: { sec: "그와의 추억", ph: "언제, 어디서, 무슨 일이 있었는지 적어 주세요. 사진만 올려도 괜찮아요." },
   TMI: { sec: "TMI", ph: "예) 한겨울에도 아이스 아메리카노만 드신다. 사소할수록 좋아요!" },
 };
 const LS = localStorage, $ = (s, r = document) => r.querySelector(s);
@@ -95,11 +95,11 @@ function render() {
   const empty = (c) => `<p class="empty">아직 아무도 쓰지 않았어요.${d.open ? `<a data-edit="${c}">첫 번째로 쓰기</a>` : ""}</p>`;
   const edit = (c) => (d.open ? `<a class="ed" data-edit="${c}">[편집]</a>` : "");
 
-  // 1. 연도별 추억
+  // 1. 그와의 추억
   const mem = by("추억"), years = {};
   for (const e of mem) (years[yearOf(e) || "연도 미상"] ??= []).push(e);
   const ykeys = Object.keys(years).sort((a, b) => (a === "연도 미상" ? 1 : b === "연도 미상" ? -1 : a - b));
-  const toc = [["s1", "1.", "개요"], ["s2", "2.", "연도별 추억"]];
+  const toc = [["s1", "1.", "개요"], ["s2", "2.", "그와의 추억"]];
   ykeys.forEach((y, i) => toc.push([`s2-${i + 1}`, `2.${i + 1}.`, /^\d+$/.test(y) ? `${y}년` : y, 1]));
   toc.push(["s3", "3.", "TMI"]);
 
@@ -124,7 +124,7 @@ function render() {
       ${ibox}</table>
     <div class="toc"><div class="tt">목차</div>${toc.map(([id, n, t, sub]) => `<a href="#${id}" class="${sub ? "sub" : ""}"><span class="n">${n}</span>${esc(t)}</a>`).join("")}</div>
     <h2 class="sec" id="s1"><span class="no">1.</span> 개요</h2>${String(P.overview || "").split(/\n\n+/).map((p) => `<p class="wb">${esc(p)}</p>`).join("")}
-    <h2 class="sec" id="s2"><span class="no">2.</span> 연도별 추억${edit("추억")}</h2>${memHTML}
+    <h2 class="sec" id="s2"><span class="no">2.</span> 그와의 추억${edit("추억")}</h2>${memHTML}
     <h2 class="sec" id="s3"><span class="no">3.</span> TMI${edit("TMI")}</h2>${listHTML("TMI")}
     <div class="fns">${fns.map((e, i) => `<div id="fn-${i + 1}"><a href="#r-${i + 1}">[${i + 1}]</a> ${e.note ? esc(e.note) : `제보: ${esc(e.author)} · ${dotDate(e.created_at)}${e.taken_at ? ` · 촬영 ${dotDate(e.taken_at)}` : ""}`}</div>`).join("")}</div>
   </article><div class="foot">이 문서는 링크를 받은 사람만 볼 수 있어요.</div>`;
