@@ -4,7 +4,7 @@ import { createClient } from "npm:@supabase/supabase-js@2";
 const sb = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, {
   auth: { persistSession: false },
 });
-const DEADLINE = Date.parse("2026-12-16T00:00:00+09:00"); // 12/15 23:59 KST 까지
+const DEADLINE = Date.parse("2026-12-18T00:00:00+09:00"); // 12/17(목) 23:59 KST 까지 (12-13 사용자 요청으로 15일에서 미룸)
 const BUCKET = "photos";
 const CATS = ["추억", "TMI"];
 const CORS = {
@@ -24,10 +24,12 @@ async function secretOk(kind: string, val: unknown) {
   return !error && data === true;
 }
 
-type Photo = { id: string; entry_id: string; ext: string; has_preview: boolean };
+// 사진은 제보(entry) 아니면 편지(letter) 하나에 딸린다. 저장 폴더 e/<제보> 또는 l/<편지>
+type Photo = { id: string; entry_id: string | null; letter_id?: string | null; ext: string; has_preview: boolean };
+const dirOf = (p: Photo) => (p.letter_id ? `l/${p.letter_id}` : `e/${p.entry_id}`);
 const pathsOf = (p: Photo) => ({
-  o: `e/${p.entry_id}/${p.id}_o.${p.ext}`,
-  ...(p.has_preview ? { v: `e/${p.entry_id}/${p.id}_v.jpg`, t: `e/${p.entry_id}/${p.id}_t.jpg` } : {}),
+  o: `${dirOf(p)}/${p.id}_o.${p.ext}`,
+  ...(p.has_preview ? { v: `${dirOf(p)}/${p.id}_v.jpg`, t: `${dirOf(p)}/${p.id}_t.jpg` } : {}),
 });
 
 async function signMany(paths: string[]) {
@@ -40,10 +42,43 @@ async function signMany(paths: string[]) {
   return out;
 }
 
+async function removeDir(dir: string) {
+  const { data: files } = await sb.storage.from(BUCKET).list(dir, { limit: 1000 });
+  if (files?.length) await sb.storage.from(BUCKET).remove(files.map((f) => `${dir}/${f.name}`));
+}
 async function removeEntry(id: string) {
-  const { data: files } = await sb.storage.from(BUCKET).list(`e/${id}`, { limit: 1000 });
-  if (files?.length) await sb.storage.from(BUCKET).remove(files.map((f) => `e/${id}/${f.name}`));
+  await removeDir(`e/${id}`);
   await sb.from("entries").delete().eq("id", id);
+}
+
+// 사진 행을 만들고 올릴 주소를 한꺼번에 받는다 (한 장씩 차례로 받으면 30장에 몇 초 걸림)
+async function addPhotos(owner: { entry_id: string } | { letter_id: string }, files: any[]) {
+  const rows = files.map((f: any, i: number) => ({
+    ...owner, idx: i, ext: EXT.includes(f.ext) ? f.ext : "jpg", has_preview: f.preview !== false,
+    taken_at: TS.test(String(f.taken_at ?? "")) ? f.taken_at : null,
+    width: Number.isInteger(f.w) ? f.w : null, height: Number.isInteger(f.h) ? f.h : null,
+    bytes: Number.isFinite(f.bytes) ? Math.round(f.bytes) : null, orig_name: clean(f.name, 200) || null,
+  }));
+  const { data: ps, error: pe } = await sb.from("photos").insert(rows).select("id,entry_id,letter_id,ext,has_preview,idx");
+  if (pe) throw pe;
+  return await Promise.all(ps!.sort((x, y) => x.idx - y.idx).map(async (p) => {
+    const urls: Record<string, string> = {};
+    await Promise.all(Object.entries(pathsOf(p)).map(async ([k, path]) => {
+      const { data: s, error: se } = await sb.storage.from(BUCKET).createSignedUploadUrl(path);
+      if (se) throw se;
+      urls[k] = s.signedUrl;
+    }));
+    return { photo_id: p.id, idx: p.idx, urls };
+  }));
+}
+// 저장소에 실제로 다 올라간 사진만 uploaded 로 표시
+async function markUploaded(col: "entry_id" | "letter_id", id: string, dir: string) {
+  const { data: ps } = await sb.from("photos").select("id,entry_id,letter_id,ext,has_preview").eq(col, id);
+  const { data: files } = await sb.storage.from(BUCKET).list(dir, { limit: 1000 });
+  const have = new Set((files ?? []).map((f) => `${dir}/${f.name}`));
+  const okIds = (ps ?? []).filter((p) => Object.values(pathsOf(p)).every((x) => have.has(x))).map((p) => p.id);
+  if (okIds.length) await sb.from("photos").update({ uploaded: true }).in("id", okIds);
+  return { uploaded: okIds.length, missing: (ps ?? []).length - okIds.length };
 }
 
 async function list(admin: boolean, clientId: string) {
@@ -70,18 +105,26 @@ async function list(admin: boolean, clientId: string) {
     if (admin || !ps.t) want.push(ps.o);
   }
   if (prof) want.push(pathsOf(prof).v ?? pathsOf(prof).o);
+  // 편지(롤링페이퍼)는 관리자만 본다. 참여자 화면에는 아무것도 보내지 않음
+  const { data: letters } = admin ? await sb.from("letters").select("id,created_at,author,body,color").order("created_at") : { data: [] as any[] };
+  const lids = (letters ?? []).map((l) => l.id);
+  const { data: lphotos } = lids.length
+    ? await sb.from("photos").select("id,letter_id,idx,ext,has_preview,taken_at,width,height,bytes,orig_name")
+      .in("letter_id", lids).eq("uploaded", true).order("idx")
+    : { data: [] as any[] };
+  for (const p of lphotos ?? []) want.push(...Object.values(pathsOf(p)));
   const url = await signMany(want);
-  const byEntry: Record<string, any[]> = {};
-  for (const p of photos ?? []) {
+  const out1 = (p: any) => {
     const ps = pathsOf(p);
-    (byEntry[p.entry_id] ??= []).push({
+    return {
       id: p.id, taken_at: p.taken_at, w: p.width, h: p.height, preview: p.has_preview,
       t: ps.t ? url[ps.t] : null, v: ps.v ? url[ps.v] : null, o: admin || !ps.t ? url[ps.o] : null,
       ...(admin ? { bytes: p.bytes, name: p.orig_name, ext: p.ext } : {}),
-    });
-  }
-  const { data: letters } = await sb.from("letters").select(admin ? "id,created_at,author,body,color" : "author,color,created_at")
-    .order("created_at");
+    };
+  };
+  const byEntry: Record<string, any[]> = {}, byLetter: Record<string, any[]> = {};
+  for (const p of photos ?? []) (byEntry[p.entry_id] ??= []).push(out1(p));
+  for (const p of lphotos ?? []) (byLetter[p.letter_id] ??= []).push(out1(p));
   const out: any = {
     open: Date.now() < DEADLINE, deadline: DEADLINE, now: Date.now(),
     profile: cfg.profile ? JSON.parse(cfg.profile) : null,
@@ -92,7 +135,7 @@ async function list(admin: boolean, clientId: string) {
       ...(admin ? { hidden: e.hidden, status: e.status } : {}),
       photos: byEntry[e.id] ?? [],
     })),
-    letters: letters ?? [],
+    letters: (letters ?? []).map((l) => ({ ...l, photos: byLetter[l.id] ?? [] })),
   };
   if (admin) {
     out.errors = (await sb.from("client_errors").select("*").order("id", { ascending: false }).limit(200)).data;
@@ -121,6 +164,12 @@ Deno.serve(async (req) => {
     const clientId = clean(b.client_id, 64);
 
     if (a === "list") return json(await list(admin, clientId));
+    // 롤링페이퍼 화면은 문서 전체가 필요 없다: 마감 여부와 받는 분 이름만
+    if (a === "ping") {
+      const { data: c } = await sb.from("app_config").select("v").eq("k", "profile").maybeSingle();
+      const P = c ? JSON.parse(c.v) : {};
+      return json({ open, deadline: DEADLINE, now: Date.now(), name: P.title ?? "", role: P.subtitle ?? "" });
+    }
 
     if (a === "create_entry") {
       if (!open && !admin) return json({ error: "closed" }, 403);
@@ -136,27 +185,7 @@ Deno.serve(async (req) => {
         author, category, body, year, taken_at: taken, client_id: clientId || null, status: files.length ? "pending" : "done",
       }).select("id").single();
       if (error) throw error;
-      const uploads = [];
-      if (files.length) {
-        const rows = files.map((f: any, i: number) => ({
-          entry_id: e.id, idx: i, ext: EXT.includes(f.ext) ? f.ext : "jpg", has_preview: f.preview !== false,
-          taken_at: TS.test(String(f.taken_at ?? "")) ? f.taken_at : null,
-          width: Number.isInteger(f.w) ? f.w : null, height: Number.isInteger(f.h) ? f.h : null,
-          bytes: Number.isFinite(f.bytes) ? Math.round(f.bytes) : null, orig_name: clean(f.name, 200) || null,
-        }));
-        const { data: ps, error: pe } = await sb.from("photos").insert(rows).select("id,entry_id,ext,has_preview,idx");
-        if (pe) throw pe;
-        // 올릴 주소를 한꺼번에 받는다 (한 장씩 차례로 받으면 30장에 몇 초 걸림)
-        uploads.push(...await Promise.all(ps!.sort((x, y) => x.idx - y.idx).map(async (p) => {
-          const urls: Record<string, string> = {};
-          await Promise.all(Object.entries(pathsOf(p)).map(async ([k, path]) => {
-            const { data: s, error: se } = await sb.storage.from(BUCKET).createSignedUploadUrl(path);
-            if (se) throw se;
-            urls[k] = s.signedUrl;
-          }));
-          return { photo_id: p.id, idx: p.idx, urls };
-        })));
-      }
+      const uploads = files.length ? await addPhotos({ entry_id: e.id }, files) : [];
       return json({ entry_id: e.id, uploads });
     }
 
@@ -164,14 +193,9 @@ Deno.serve(async (req) => {
       const id = clean(b.entry_id, 64);
       const { data: e } = await sb.from("entries").select("id,body,client_id").eq("id", id).maybeSingle();
       if (!e) return json({ error: "없는 글" }, 404);
-      const { data: ps } = await sb.from("photos").select("id,entry_id,ext,has_preview").eq("entry_id", id);
-      const { data: files } = await sb.storage.from(BUCKET).list(`e/${id}`, { limit: 1000 });
-      const have = new Set((files ?? []).map((f) => `e/${id}/${f.name}`));
-      const okIds = (ps ?? []).filter((p) => Object.values(pathsOf(p)).every((x) => have.has(x))).map((p) => p.id);
-      if (okIds.length) await sb.from("photos").update({ uploaded: true }).in("id", okIds);
-      const missing = (ps ?? []).length - okIds.length;
-      if (okIds.length || e.body) await sb.from("entries").update({ status: "done" }).eq("id", id);
-      return json({ ok: true, uploaded: okIds.length, missing });
+      const { uploaded, missing } = await markUploaded("entry_id", id, `e/${id}`);
+      if (uploaded || e.body) await sb.from("entries").update({ status: "done" }).eq("id", id);
+      return json({ ok: true, uploaded, missing });
     }
 
     if (a === "delete_own") {
@@ -187,9 +211,19 @@ Deno.serve(async (req) => {
       if (!open && !admin) return json({ error: "closed" }, 403);
       const author = clean(b.author, 30), body = clean(b.body, 5000);
       if (!author || !body) return json({ error: "이름과 편지를 적어 주세요" }, 400);
-      const { error } = await sb.from("letters").insert({ author, body, color: clean(b.color, 20) || null, client_id: clientId || null });
+      const { data: l, error } = await sb.from("letters").insert({ author, body, color: clean(b.color, 20) || null, client_id: clientId || null })
+        .select("id").single();
       if (error) throw error;
-      return json({ ok: true });
+      const files = (Array.isArray(b.photos) ? b.photos : []).slice(0, 30);
+      const uploads = files.length ? await addPhotos({ letter_id: l.id }, files) : [];
+      return json({ ok: true, letter_id: l.id, uploads });
+    }
+
+    if (a === "finish_letter") {
+      const id = clean(b.letter_id, 64);
+      const { data: l } = await sb.from("letters").select("id").eq("id", id).maybeSingle();
+      if (!l) return json({ error: "없는 편지" }, 404);
+      return json({ ok: true, ...await markUploaded("letter_id", id, `l/${id}`) });
     }
 
     if (!admin) return json({ error: "unknown action" }, 400);
@@ -199,7 +233,12 @@ Deno.serve(async (req) => {
       return json({ ok: true });
     }
     if (a === "delete_entry") { await removeEntry(clean(b.id, 64)); return json({ ok: true }); }
-    if (a === "delete_letter") { await sb.from("letters").delete().eq("id", clean(b.id, 64)); return json({ ok: true }); }
+    if (a === "delete_letter") {
+      const id = clean(b.id, 64);
+      await removeDir(`l/${id}`);
+      await sb.from("letters").delete().eq("id", id);
+      return json({ ok: true });
+    }
     if (a === "set_profile_photo") {
       await sb.from("app_config").upsert({ k: "profile_photo", v: clean(b.photo_id, 64) });
       return json({ ok: true });

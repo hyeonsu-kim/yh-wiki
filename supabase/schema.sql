@@ -21,3 +21,9 @@ revoke execute on function public.check_secret(text, text) from public, anon, au
 grant execute on function public.check_secret(text, text) to service_role;
 insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
 values ('photos', 'photos', false, 26214400, array['image/jpeg','image/png','image/webp','image/heic','image/heif','image/gif']);
+
+-- 2026-12-13: 롤링페이퍼 편지에도 사진 (사진은 제보 아니면 편지 하나에 딸림, 저장 폴더 l/<편지>)
+alter table public.photos alter column entry_id drop not null;
+alter table public.photos add column letter_id uuid references public.letters(id) on delete cascade;
+alter table public.photos add constraint photos_one_owner check (num_nonnulls(entry_id, letter_id) = 1);
+create index on public.photos(letter_id);

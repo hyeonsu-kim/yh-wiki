@@ -1,12 +1,12 @@
 "use strict";
-// 영환위키: 문서 보기 + 제보(사진·TMI) + 편지. 서버는 Supabase Edge Function 하나(API).
+// 영환위키: 문서 보기 + 제보(사진·TMI). letter/ 에서는 롤링페이퍼(편지만 받고 끝). 서버는 Supabase Edge Function 하나(API).
+const PAGE = document.body.dataset.page === "letter" ? "letter" : "wiki";
 const API = "https://mjnvpbcztpdgttwhfhya.supabase.co/functions/v1/wiki";
 const MAX_PER_ENTRY = 30, MAX_PER_PERSON = 30, MAX_RAW = 25 * 1024 * 1024;
 const CATS = {
   추억: { sec: "연도별 추억", ph: "언제, 어디서, 무슨 일이 있었는지 적어 주세요. 사진만 올려도 괜찮아요." },
   TMI: { sec: "TMI", ph: "예) 한겨울에도 아이스 아메리카노만 드신다. 사소할수록 좋아요!" },
 };
-const COLORS = ["#fff3b0", "#ffd6e0", "#d4f0ff", "#d9f7d6", "#eadcff"];
 const LS = localStorage, $ = (s, r = document) => r.querySelector(s);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const st = { key: null, cid: null, data: null };
@@ -63,11 +63,12 @@ async function load(scrollTo) {
     logErr("list: " + e.message);
   }
 }
+const boot = () => (PAGE === "letter" ? letterPage() : load());
 function gate(msg = "") {
-  $("#main").innerHTML = `<div class="gate"><h2 style="margin:0">영환위키</h2><p>단톡방에 올라온 링크를 눌러서 들어오면 자동으로 열려요.<br>입장 코드를 받았다면 아래에 적어 주세요.</p>
+  $("#main").innerHTML = `<div class="gate"><h2 style="margin:0">${PAGE === "letter" ? "롤링페이퍼" : "영환위키"}</h2><p>단톡방에 올라온 링크를 눌러서 들어오면 자동으로 열려요.<br>입장 코드를 받았다면 아래에 적어 주세요.</p>
     <form id="gf"><input id="gk" autocomplete="off" placeholder="입장 코드"><button class="btn" style="width:100%">들어가기</button></form>
     <p class="err">${esc(msg)}</p></div>`;
-  $("#gf").onsubmit = (ev) => { ev.preventDefault(); const k = $("#gk").value.trim(); if (!k) return; st.key = k; LS.setItem("mw_key", k); load(); };
+  $("#gf").onsubmit = (ev) => { ev.preventDefault(); const k = $("#gk").value.trim(); if (!k) return; st.key = k; LS.setItem("mw_key", k); boot(); };
 }
 
 // ---------- 문서 그리기 ----------
@@ -100,15 +101,12 @@ function render() {
   const ykeys = Object.keys(years).sort((a, b) => (a === "연도 미상" ? 1 : b === "연도 미상" ? -1 : a - b));
   const toc = [["s1", "1.", "개요"], ["s2", "2.", "연도별 추억"]];
   ykeys.forEach((y, i) => toc.push([`s2-${i + 1}`, `2.${i + 1}.`, /^\d+$/.test(y) ? `${y}년` : y, 1]));
-  toc.push(["s3", "3.", "TMI"], ["s6", "4.", "롤링페이퍼"]);
+  toc.push(["s3", "3.", "TMI"]);
 
   const memHTML = ykeys.length ? ykeys.map((y, i) => `<h3 class="sec" id="s2-${i + 1}"><span class="no">2.${i + 1}.</span> ${/^\d+$/.test(y) ? y + "년" : y}${edit("추억")}</h3>`
     + years[y].map((e) => `<div class="memo" id="e-${e.id}">${e.body ? `<p class="wb">${body(e)}${fn(e)}</p>` : `<p class="wb who">${esc(e.author)}님의 사진${fn(e)}</p>`}${gal(e)}</div>`).join("")).join("")
     : empty("추억");
   const listHTML = (c) => { const xs = by(c); return xs.length ? `<ul class="wl">${xs.map((e) => `<li id="e-${e.id}">${body(e)}${yearOf(e) ? ` <span class="who">(${yearOf(e)})</span>` : ""}${fn(e)}${gal(e)}</li>`).join("")}</ul>` : empty(c); };
-  const L = d.letters;
-  const letterHTML = `    <div class="rp">${L.map((l, i) => `<div class="env" style="background:${esc(l.color || COLORS[i % COLORS.length])}"><span>${esc(l.author)}</span></div>`).join("")}</div>
-    ${d.open ? `<button class="btn" data-letter="1">✉ 편지 쓰기</button>` : ""}`;
 
   const last = es.length ? new Date(Math.max(...es.map((e) => +new Date(e.created_at)))) : null;
   const dl = new Date(d.deadline - 1), left = Math.ceil((d.deadline - d.now) / 864e5);
@@ -118,7 +116,7 @@ function render() {
     <div class="meta">최근 수정 시각: ${last ? fmtTs(last) : "-"} · 제보 ${es.length}건 · 사진 ${es.reduce((a, e) => a + e.photos.length, 0)}장</div>
     <div class="cat">분류: ${(P.categories || []).map((c) => `<a>${esc(c)}</a>`).join('<span class="sep">|</span>')}</div>
     <div class="notice ${d.open ? "" : "closed"}">${d.open ? `${esc(P.notice || "")} <b>마감 ${dl.getMonth() + 1}/${dl.getDate()} (D-${Math.max(left, 0)})</b>` : "제보가 마감되었습니다. 함께해 주셔서 고맙습니다!"}</div>
-    ${d.open ? `<div class="cta"><button class="btn" data-edit="추억">📷 사진 올리기</button><button class="btn" data-edit="TMI">✏️ TMI 쓰기</button><button class="btn" data-letter="1">✉ 편지 쓰기</button></div>
+    ${d.open ? `<div class="cta"><button class="btn" data-edit="추억">📷 사진 올리기</button><button class="btn" data-edit="TMI">✏️ TMI 쓰기</button></div>
       <p class="hint cta-h">사진은 한 번에 ${MAX_PER_ENTRY}장까지, 찍은 날짜를 읽어서 시간순으로 정리돼요.</p>` : ""}
     <table class="infobox"><tr><th class="h" colspan="2">${esc(P.title)}</th></tr><tr><td class="pic" colspan="2">${pic}</td></tr>
       ${ibox}</table>
@@ -126,17 +124,15 @@ function render() {
     <h2 class="sec" id="s1"><span class="no">1.</span> 개요</h2>${String(P.overview || "").split(/\n\n+/).map((p) => `<p class="wb">${esc(p)}</p>`).join("")}
     <h2 class="sec" id="s2"><span class="no">2.</span> 연도별 추억${edit("추억")}</h2>${memHTML}
     <h2 class="sec" id="s3"><span class="no">3.</span> TMI${edit("TMI")}</h2>${listHTML("TMI")}
-    <h2 class="sec" id="s6"><span class="no">4.</span> 롤링페이퍼</h2>${letterHTML}
     <div class="fns">${fns.map((e, i) => `<div id="fn-${i + 1}"><a href="#r-${i + 1}">[${i + 1}]</a> ${e.note ? esc(e.note) : `제보: ${esc(e.author)} · ${dotDate(e.created_at)}${e.taken_at ? ` · 촬영 ${dotDate(e.taken_at)}` : ""}`}</div>`).join("")}</div>
   </article><div class="foot">이 문서는 링크를 받은 사람만 볼 수 있어요.</div>`;
 }
 
 // ---------- 클릭 처리 ----------
 document.addEventListener("click", async (ev) => {
-  const t = ev.target.closest("[data-edit],[data-letter],[data-del],img[data-v]");
+  const t = ev.target.closest("[data-edit],[data-del],img[data-v]");
   if (!t) return;
   if (t.dataset.edit) return openEditor(t.dataset.edit);
-  if (t.dataset.letter) return openLetter();
   if (t.dataset.v) { const lb = $("#lb"); $("img", lb).src = t.dataset.v; $(".cap", lb).textContent = t.dataset.cap || ""; lb.hidden = false; return; }
   if (t.dataset.del) {
     if (!t.dataset.sure) { t.dataset.sure = "1"; t.textContent = "[정말 지울까요? 한 번 더 누르기]"; return; }
@@ -144,7 +140,7 @@ document.addEventListener("click", async (ev) => {
   }
 });
 // 주석: 나무위키처럼 [1] 을 누르면 바로 옆에 작은 창으로 보여 준다. 다시 누르거나 다른 곳을 누르면 닫힘
-document.addEventListener("click", (ev) => {
+if (PAGE === "wiki") document.addEventListener("click", (ev) => {
   const a = ev.target.closest("sup.fn a"), pop = $("#fnpop");
   if (!a) { if (!ev.target.closest("#fnpop")) pop.hidden = true; return; }
   ev.preventDefault();
@@ -157,8 +153,10 @@ document.addEventListener("click", (ev) => {
   pop.style.left = `${Math.max(8, Math.min(r.left + scrollX, scrollX + innerWidth - w - 8))}px`;
   pop.style.top = `${r.bottom + scrollY + 6}px`;
 });
-$("#lb").onclick = () => { $("#lb").hidden = true; $("#lb img").src = ""; };
-addEventListener("keydown", (e) => { if (e.key === "Escape") { $("#lb").hidden = true; $("#fnpop").hidden = true; } });
+if (PAGE === "wiki") {
+  $("#lb").onclick = () => { $("#lb").hidden = true; $("#lb img").src = ""; };
+  addEventListener("keydown", (e) => { if (e.key === "Escape") { $("#lb").hidden = true; $("#fnpop").hidden = true; } });
+}
 
 function modal(title, html) {
   const m = $("#modal");
@@ -230,6 +228,64 @@ async function putRetry(url, blob, type) {
   throw last;
 }
 
+// 사진 고르기 칸. 고르자마자 한 장씩 줄여 둔다(저장 누를 때 기다리지 않게). full(n) 이 글을 돌려주면 더 못 넣음
+const dropHTML = `<div class="drop" id="drop">📷 사진을 여기로 끌어다 놓거나 <u>눌러서 고르세요</u><br><span class="hint">컴퓨터에서는 붙여넣기(Ctrl/Cmd+V)도 돼요</span><input type="file" id="fi" accept="image/*,.heic,.heif" multiple hidden></div>
+    <div class="thumbs" id="ths"></div>`;
+function photoPicker(m, msg, full, onChange = () => {}) {
+  const items = [];
+  let chain = Promise.resolve();
+  const drawThumbs = () => {
+    $("#ths", m).innerHTML = items.map((it, i) => `<div class="th"><div class="im" style="${it.url ? `background-image:url('${it.url}')` : ""}">${it.url ? "" : esc(it.file.name.split(".").pop().toUpperCase())}</div>
+      <button type="button" class="rm" data-i="${i}">×</button><span class="d ${it.taken ? "auto" : ""}">${it.taken === undefined ? "날짜 읽는 중" : it.taken ? "📅 " + dotDate(it.taken) : "날짜 정보 없음"}</span></div>`).join("");
+    $("#ths", m).querySelectorAll(".rm").forEach((b) => (b.onclick = () => { const it = items.splice(+b.dataset.i, 1)[0]; if (it.url) URL.revokeObjectURL(it.url); drawThumbs(); onChange(); }));
+  };
+  const add = async (files) => {
+    for (const file of files) {
+      if (!/^image\//.test(file.type) && !isHeic(file)) { msg(`${file.name}: 사진 파일만 올릴 수 있어요`, 1); continue; }
+      const no = full(items.length); if (no) { msg(no, 1); break; }
+      const safari = /^((?!chrome|crios|fxios|android|edg).)*safari/i.test(navigator.userAgent);
+      const it = { file, taken: undefined, url: isHeic(file) && !safari ? null : URL.createObjectURL(file) };
+      items.push(it); drawThumbs();
+      it.ready = chain = chain.then(async () => { if (items.includes(it)) try { it.out = await prepare(file); } catch (e) { it.err = e; } });
+      it.taken = await readDate(file); drawThumbs(); onChange();
+    }
+  };
+  const fi = $("#fi", m), drop = $("#drop", m);
+  drop.onclick = () => fi.click();
+  fi.onchange = () => { add([...fi.files]); fi.value = ""; };
+  drop.ondragover = (e) => { e.preventDefault(); drop.classList.add("over"); };
+  drop.ondragleave = () => drop.classList.remove("over");
+  drop.ondrop = (e) => { e.preventDefault(); drop.classList.remove("over"); add([...e.dataTransfer.files]); };
+  m.onpaste = (e) => { const fs = [...(e.clipboardData?.files || [])]; if (fs.length) { e.preventDefault(); add(fs); } };
+  return items;
+}
+// 줄인 사진이 다 준비될 때까지 기다림 (실패한 사진이 있으면 이름을 붙여 멈춤)
+async function waitReady(items, msg, tick) {
+  for (let i = 0; i < items.length; i++) {
+    msg(`사진 준비 중 ${i + 1}/${items.length}`);
+    await items[i].ready; const e = items[i].err;
+    if (e) { logErr("prepare: " + e.message, { name: items[i].file.name, type: items[i].file.type, size: items[i].file.size }); throw new Error(`${items[i].file.name}: ${e.message}`); }
+    tick();
+  }
+}
+const photoMeta = (items) => items.map((x) => ({ ext: x.out.ext, preview: x.out.preview, w: x.out.w, h: x.out.h, bytes: x.file.size, name: x.file.name, taken_at: x.taken }));
+// 서버가 준 주소로 세 장씩 동시에 올림. 못 올린 장 수를 돌려줌
+async function sendPhotos(items, uploads, msg, tick) {
+  let failed = 0, next = 0, sent = 0;
+  msg(`올리는 중 0/${items.length} · 끝날 때까지 이 화면을 닫지 마세요`);
+  const worker = async () => {
+    while (next < uploads.length) {
+      const u = uploads[next++], out = items[u.idx].out;
+      try {
+        await Promise.all(Object.keys(u.urls).map((k) => putRetry(u.urls[k], out[k], k === "o" && !out.preview ? (out.o.type || "image/heic") : "image/jpeg")));
+      } catch (e) { failed++; logErr("upload: " + e.message, { idx: u.idx, name: items[u.idx].file.name }); }
+      msg(`올리는 중 ${++sent}/${items.length} · 끝날 때까지 이 화면을 닫지 마세요`); tick();
+    }
+  };
+  await Promise.all([worker(), worker(), worker()]);
+  return failed;
+}
+
 // ---------- 제보 편집기 ----------
 function openEditor(cat = "TMI") {
   const used = +(LS.getItem("mw_count") || 0);
@@ -240,15 +296,13 @@ function openEditor(cat = "TMI") {
     <label class="f">어디에 넣을까요?</label><div class="cats">${Object.keys(CATS).map((c) => `<label class="${c === cat ? "on" : ""}"><input type="radio" name="cat" value="${c}" ${c === cat ? "checked" : ""}>${c}</label>`).join("")}</div>
     <label class="f">내용</label><textarea name="body" rows="6" maxlength="3000" placeholder="${esc(CATS[cat].ph)}">${esc(draft.body || "")}</textarea><div class="cnt"><span id="bc">0</span>/3000</div>
     <label class="f">사진 <span class="hint">(한 번에 ${MAX_PER_ENTRY}장, 한 사람 ${MAX_PER_PERSON}장까지 · 지금까지 ${used}장)</span></label>
-    <div class="drop" id="drop">📷 사진을 여기로 끌어다 놓거나 <u>눌러서 고르세요</u><br><span class="hint">컴퓨터에서는 붙여넣기(Ctrl/Cmd+V)도 돼요</span><input type="file" id="fi" accept="image/*,.heic,.heif" multiple hidden></div>
-    <div class="thumbs" id="ths"></div>
+    ${dropHTML}
     <label class="f">언제 일인가요?</label><select name="year"><option value="">선택</option><option value="0">잘 모르겠어요</option>${Array.from({ length: yNow - 2020 }, (_, i) => yNow - i).map((y) => `<option value="${y}">${y}년</option>`).join("")}</select>
     <div class="hint" id="yh">사진에 촬영 날짜가 있으면 자동으로 채워지고, 시간순으로 정리돼요.</div>
     <div class="prog" hidden><i></i></div>
     <div class="mact"><span class="msg" id="em"></span><button type="button" class="btn gray" id="ec">취소</button><button class="btn" id="es">저장</button></div>
   </form>`);
-  const f = $("#ef", m), items = [];
-  let chain = Promise.resolve();
+  const f = $("#ef", m);
   const ta = f.body, bc = $("#bc", m);
   const upd = () => { bc.textContent = ta.value.length; LS.setItem("mw_draft", JSON.stringify({ body: ta.value })); };
   ta.oninput = upd; upd();
@@ -258,35 +312,13 @@ function openEditor(cat = "TMI") {
   }));
   $("#ec", m).onclick = close;
   const msg = (t, err) => { const e = $("#em", m); e.textContent = t; e.className = "msg" + (err ? " err" : ""); };
-  const drawThumbs = () => {
-    $("#ths", m).innerHTML = items.map((it, i) => `<div class="th"><div class="im" style="${it.url ? `background-image:url('${it.url}')` : ""}">${it.url ? "" : esc(it.file.name.split(".").pop().toUpperCase())}</div>
-      <button type="button" class="rm" data-i="${i}">×</button><span class="d ${it.taken ? "auto" : ""}">${it.taken === undefined ? "날짜 읽는 중" : it.taken ? "📅 " + dotDate(it.taken) : "날짜 정보 없음"}</span></div>`).join("");
-    $("#ths", m).querySelectorAll(".rm").forEach((b) => (b.onclick = () => { const it = items.splice(+b.dataset.i, 1)[0]; if (it.url) URL.revokeObjectURL(it.url); drawThumbs(); autoYear(); }));
-  };
   const autoYear = () => {
     const ds = items.map((x) => x.taken).filter(Boolean).sort();
     if (ds.length && ![...f.year.options].some((o) => o.value === ds[0].slice(0, 4))) f.year.add(new Option(ds[0].slice(0, 4) + "년", ds[0].slice(0, 4)));
     if (ds.length) { f.year.value = ds[0].slice(0, 4); $("#yh", m).textContent = `사진 날짜로 채웠어요 (${dotDate(ds[0])}). 다르면 바꿔 주세요.`; }
   };
-  const add = async (files) => {
-    for (const file of files) {
-      if (!/^image\//.test(file.type) && !isHeic(file)) { msg(`${file.name}: 사진 파일만 올릴 수 있어요`, 1); continue; }
-      if (items.length >= MAX_PER_ENTRY) { msg(`한 번에 ${MAX_PER_ENTRY}장까지예요. 나머지는 한 번 더 저장해 주세요.`, 1); break; }
-      if (used + items.length >= MAX_PER_PERSON) { msg(`한 사람 ${MAX_PER_PERSON}장까지예요.`, 1); break; }
-      const safari = /^((?!chrome|crios|fxios|android|edg).)*safari/i.test(navigator.userAgent);
-      const it = { file, taken: undefined, url: isHeic(file) && !safari ? null : URL.createObjectURL(file) };
-      items.push(it); drawThumbs();
-      it.ready = chain = chain.then(async () => { if (items.includes(it)) try { it.out = await prepare(file); } catch (e) { it.err = e; } });
-      it.taken = await readDate(file); drawThumbs(); autoYear();
-    }
-  };
-  const fi = $("#fi", m), drop = $("#drop", m);
-  drop.onclick = () => fi.click();
-  fi.onchange = () => { add([...fi.files]); fi.value = ""; };
-  drop.ondragover = (e) => { e.preventDefault(); drop.classList.add("over"); };
-  drop.ondragleave = () => drop.classList.remove("over");
-  drop.ondrop = (e) => { e.preventDefault(); drop.classList.remove("over"); add([...e.dataTransfer.files]); };
-  m.onpaste = (e) => { const fs = [...(e.clipboardData?.files || [])]; if (fs.length) { e.preventDefault(); add(fs); } };
+  const items = photoPicker(m, msg, (n) => (n >= MAX_PER_ENTRY ? `한 번에 ${MAX_PER_ENTRY}장까지예요. 나머지는 한 번 더 저장해 주세요.`
+    : used + n >= MAX_PER_PERSON ? `한 사람 ${MAX_PER_PERSON}장까지예요.` : ""), autoYear);
 
   f.onsubmit = async (ev) => {
     ev.preventDefault();
@@ -301,28 +333,12 @@ function openEditor(cat = "TMI") {
     const bar = $(".prog", m), fill = $(".prog i", m); bar.hidden = !items.length;
     const steps = items.length * 2 + 1; let done = 0; const tick = () => (fill.style.width = `${(++done / steps) * 100}%`);
     try {
-      for (let i = 0; i < items.length; i++) {
-        msg(`사진 준비 중 ${i + 1}/${items.length}`);
-        await items[i].ready; const e = items[i].err;
-        if (e) { logErr("prepare: " + e.message, { name: items[i].file.name, type: items[i].file.type, size: items[i].file.size }); throw new Error(`${items[i].file.name}: ${e.message}`); }
-        tick();
-      }
+      await waitReady(items, msg, tick);
       const dates = items.map((x) => x.taken).filter(Boolean).sort();
       const year = f.year.value === "" || f.year.value === "0" ? null : +f.year.value;
       const r = await api("create_entry", { author, category, body, year, taken_at: dates[0] || null,
-        photos: items.map((x) => ({ ext: x.out.ext, preview: x.out.preview, w: x.out.w, h: x.out.h, bytes: x.file.size, name: x.file.name, taken_at: x.taken })) });
-      let failed = 0, next = 0, sent = 0;
-      msg(`올리는 중 0/${items.length} · 끝날 때까지 이 화면을 닫지 마세요`);
-      const worker = async () => {
-        while (next < r.uploads.length) {
-          const u = r.uploads[next++], out = items[u.idx].out;
-          try {
-            await Promise.all(Object.keys(u.urls).map((k) => putRetry(u.urls[k], out[k], k === "o" && !out.preview ? (out.o.type || "image/heic") : "image/jpeg")));
-          } catch (e) { failed++; logErr("upload: " + e.message, { idx: u.idx, name: items[u.idx].file.name }); }
-          msg(`올리는 중 ${++sent}/${items.length} · 끝날 때까지 이 화면을 닫지 마세요`); tick();
-        }
-      };
-      await Promise.all([worker(), worker(), worker()]);
+        photos: photoMeta(items) });
+      const failed = await sendPhotos(items, r.uploads, msg, tick);
       const fin = await api("finish_entry", { entry_id: r.entry_id }); tick();
       LS.setItem("mw_count", String(used + fin.uploaded));
       LS.removeItem("mw_draft");
@@ -338,29 +354,60 @@ function openEditor(cat = "TMI") {
   };
 }
 
-// ---------- 편지 ----------
-function openLetter() {
-  const draft = LS.getItem("mw_letter") || "";
-  const { m, close } = modal("롤링페이퍼 · 편지 쓰기", `<form id="lf">
-    <p class="hint" style="margin-top:0">편지는 목사님께만 전달돼요. 다른 사람에게는 보낸 사람 이름만 보여요.</p>
-    <label class="f">보내는 사람</label><input type="text" name="author" maxlength="30" value="${esc(LS.getItem("mw_name") || "")}">
-    <label class="f">편지</label><textarea name="body" rows="11" maxlength="5000" placeholder="목사님께 하고 싶은 말을 자유롭게 적어 주세요.">${esc(draft)}</textarea><div class="cnt"><span id="lc">0</span>/5000</div>
-    <label class="f">편지지 색</label><div class="colors">${COLORS.map((c, i) => `<label style="background:${c}" class="${i ? "" : "on"}"><input type="radio" name="color" value="${c}" ${i ? "" : "checked"}></label>`).join("")}</div>
-    <div class="mact"><span class="msg" id="lm"></span><button type="button" class="btn gray" id="lx">취소</button><button class="btn" id="ls">봉인해서 보내기</button></div></form>`);
-  const f = $("#lf", m), lc = $("#lc", m);
+// ---------- 롤링페이퍼 (letter/): 편지만 받는다. 다른 사람 편지는 보이지 않고, 보내면 감사 인사로 끝 ----------
+async function letterPage() {
+  if (!st.key) return gate();
+  let d;
+  try { d = await api("ping"); } catch (e) {
+    if (e.status === 401) { LS.removeItem("mw_key"); st.key = null; return gate("코드가 맞지 않아요. 받은 링크를 다시 눌러 주세요."); }
+    $("#main").innerHTML = `<div class="box"><p class="err">불러오지 못했어요 (${esc(e.message)})</p><button class="btn" id="re">다시 시도</button></div>`;
+    $("#re").onclick = letterPage; logErr("ping: " + e.message); return;
+  }
+  const to = `${d.name} ${d.role}님`.trim();
+  if (!d.open) { $("#main").innerHTML = `<div class="box lp end"><div class="big">💌</div><h2>롤링페이퍼가 마감되었어요</h2><p>함께해 주셔서 감사합니다!</p></div>`; return; }
+  const dl = new Date(d.deadline - 1);
+  $("#main").innerHTML = `<form class="box lp mbody" id="lf">
+    <h1>✉ ${esc(to)}께 롤링페이퍼</h1>
+    <p class="hint">편지는 목사님께만 전달되고, 다른 사람은 볼 수 없어요. 목사님께는 비밀! <b>${dl.getMonth() + 1}/${dl.getDate()}(${"일월화수목금토"[dl.getDay()]})까지</b></p>
+    <label class="f">보내는 사람</label><input type="text" name="author" maxlength="30" value="${esc(LS.getItem("mw_name") || "")}" placeholder="이름">
+    <label class="f">편지</label><textarea name="body" rows="12" maxlength="5000" placeholder="목사님께 하고 싶은 말을 자유롭게 적어 주세요.">${esc(LS.getItem("mw_letter") || "")}</textarea><div class="cnt"><span id="lc">0</span>/5000</div>
+    <label class="f">사진 <span class="hint">(넣고 싶을 때만, ${MAX_PER_ENTRY}장까지)</span></label>
+    ${dropHTML}
+    <div class="prog" hidden><i></i></div>
+    <p class="msg" id="lm"></p><button class="btn go" id="ls">전달하기</button>
+  </form>`;
+  const m = $("#lf"), f = m, lc = $("#lc", m);
   const upd = () => { lc.textContent = f.body.value.length; LS.setItem("mw_letter", f.body.value); }; f.body.oninput = upd; upd();
-  f.querySelectorAll(".colors input").forEach((r) => (r.onchange = () => f.querySelectorAll(".colors label").forEach((l) => l.classList.toggle("on", l.contains(f.querySelector(".colors input:checked"))))));
-  $("#lx", m).onclick = close;
+  const msg = (t, err) => { const e = $("#lm", m); e.textContent = t; e.className = "msg" + (err ? " err" : ""); };
+  const items = photoPicker(m, msg, (n) => (n >= MAX_PER_ENTRY ? `사진은 ${MAX_PER_ENTRY}장까지예요.` : ""));
   f.onsubmit = async (ev) => {
     ev.preventDefault();
     const author = f.author.value.trim(), body = f.body.value.trim();
-    if (!author || !body) { $("#lm", m).textContent = "이름과 편지를 적어 주세요"; $("#lm", m).className = "msg err"; return; }
+    if (!author) return msg("보내는 사람 이름을 적어 주세요", 1);
+    if (!body) return msg("편지를 적어 주세요", 1);
+    if (items.some((x) => x.taken === undefined)) return msg("사진을 읽는 중이에요. 잠시 뒤 다시 눌러 주세요", 1);
     $("#ls", m).disabled = true;
+    const stay = (e) => { e.preventDefault(); e.returnValue = ""; }; addEventListener("beforeunload", stay);
+    const bar = $(".prog", m), fill = $(".prog i", m); bar.hidden = !items.length;
+    const steps = items.length * 2 + 1; let done = 0; const tick = () => (fill.style.width = `${(++done / steps) * 100}%`);
     try {
-      await api("create_letter", { author, body, color: f.color.value });
-      LS.setItem("mw_name", author); LS.removeItem("mw_letter"); close(); toast("편지를 봉인했어요 ✉", 3500); load("s6");
-    } catch (e) { $("#lm", m).textContent = "보내지 못했어요: " + e.message; $("#lm", m).className = "msg err"; $("#ls", m).disabled = false; logErr("letter: " + e.message); }
+      await waitReady(items, msg, tick);
+      msg("보내는 중…");
+      const r = await api("create_letter", { author, body, photos: photoMeta(items) });
+      let missing = 0;
+      if (items.length) { await sendPhotos(items, r.uploads, msg, tick); missing = (await api("finish_letter", { letter_id: r.letter_id })).missing; }
+      LS.setItem("mw_name", author); LS.removeItem("mw_letter");
+      items.forEach((x) => x.url && URL.revokeObjectURL(x.url));
+      removeEventListener("beforeunload", stay);
+      $("#main").innerHTML = `<div class="box lp end"><div class="big">💌</div><h2>감사합니다!</h2>
+        <p>${esc(author)}님의 편지가 잘 전달됐어요.<br>목사님께는 끝까지 비밀로 해 주세요 🤫</p>
+        ${missing ? `<p class="err">사진 ${missing}장은 올라가지 않았어요. 편지는 전달됐어요.</p>` : ""}</div>`;
+      scrollTo(0, 0);
+    } catch (e) {
+      msg("보내지 못했어요: " + e.message, 1); logErr("letter: " + e.message, { n: items.length });
+      $("#ls", m).disabled = false; removeEventListener("beforeunload", stay);
+    }
   };
 }
 
-load();
+boot();
