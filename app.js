@@ -87,11 +87,16 @@ function render() {
   const ibox = (P.infobox || []).map(([k, v, note]) => `<tr><th class="k">${esc(k)}</th><td>${esc(v).replace(/\n/g, "<br>")}${note ? fn(note) : ""}</td></tr>`).join("");
   const yearOf = (e) => e.year || (e.taken_at ? +String(e.taken_at).slice(0, 4) : null);
   const sortKey = (e) => (e.taken_at || (yearOf(e) ? yearOf(e) + "-99" : "9999")) + e.created_at;
-  const gal = (e) => e.photos.length ? `<div class="gal">${e.photos.map((p) => {
-    const cap = p.taken_at ? dotDate(p.taken_at) : "";
-    return p.t ? `<figure><img loading="lazy" src="${esc(p.t)}" data-v="${esc(p.v || p.t)}" data-cap="${esc(e.author + (cap ? " · " + cap : ""))}" alt=""><figcaption>${cap}</figcaption></figure>`
-      : `<figure><a class="noprev" href="${esc(p.o)}" target="_blank">미리보기 없음<br>(눌러서 원본)</a></figure>`;
-  }).join("")}</div>` : "";
+  // 사진은 한 줄로 두고 옆으로 넘긴다. 휴대폰에서 크게 보이도록 보기용(1200px)도 srcset 으로 준다
+  const gal = (e) => {
+    const n = e.photos.length;
+    if (!n) return "";
+    return `<div class="galw"><div class="gal">${e.photos.map((p, i) => {
+      const cap = p.taken_at ? dotDate(p.taken_at) : "", k = n > 1 ? `<span class="k">${i + 1}/${n}</span>` : "";
+      return p.t ? `<figure><img loading="lazy" draggable="false" src="${esc(p.t)}" srcset="${esc(p.t)} 400w, ${esc(p.v || p.t)} 1200w" sizes="(max-width: 760px) 80vw, 240px" data-v="${esc(p.v || p.t)}" data-cap="${esc(e.author + (cap ? " · " + cap : ""))}" alt="">${k}<figcaption>${cap}</figcaption></figure>`
+        : `<figure><a class="noprev" href="${esc(p.o)}" target="_blank">미리보기 없음<br>(눌러서 원본)</a>${k}</figure>`;
+    }).join("")}</div>${n > 1 ? `<button type="button" class="gb l" aria-label="이전 사진">‹</button><button type="button" class="gb r" aria-label="다음 사진">›</button>` : ""}</div>`;
+  };
   const body = (e) => esc(e.body).replace(/\n/g, "<br>");
   const by = (c) => es.filter((e) => e.category === c).sort((a, b) => (sortKey(a) < sortKey(b) ? -1 : 1));
   const empty = (c) => `<p class="empty">아직 아무도 쓰지 않았어요.${d.open ? `<a data-edit="${c}">첫 번째로 쓰기</a>` : ""}</p>`;
@@ -132,6 +137,7 @@ function render() {
     <h2 class="sec" id="s4"><span class="no">4.</span> 어록집${edit("어록")}</h2>${quoteHTML()}
     ${fns.length ? `<div class="fns">${fns.map((note, i) => `<div id="fn-${i + 1}"><a href="#r-${i + 1}">[${i + 1}]</a> ${esc(note)}</div>`).join("")}</div>` : ""}
   </article><div class="foot">이 문서는 링크를 받은 사람만 볼 수 있어요.</div>`;
+  document.querySelectorAll(".gal").forEach(galEdge);
 }
 
 // ---------- 클릭 처리 ----------
@@ -139,7 +145,7 @@ document.addEventListener("click", async (ev) => {
   const t = ev.target.closest("[data-edit],[data-del],img[data-v]");
   if (!t) return;
   if (t.dataset.edit) return openEditor(t.dataset.edit);
-  if (t.dataset.v) { const lb = $("#lb"); $("img", lb).src = t.dataset.v; $(".cap", lb).textContent = t.dataset.cap || ""; lb.hidden = false; return; }
+  if (t.dataset.v) return lbOpen(t);
   if (t.dataset.del) {
     if (!t.dataset.sure) { t.dataset.sure = "1"; t.textContent = "[정말 지울까요? 한 번 더 누르기]"; return; }
     try { await api("delete_own", { id: t.dataset.del }); toast("지웠어요"); load(); } catch (e) { toast("지우지 못했어요: " + e.message); logErr("delete_own: " + e.message); }
@@ -159,9 +165,103 @@ if (PAGE === "wiki") document.addEventListener("click", (ev) => {
   pop.style.left = `${Math.max(8, Math.min(r.left + scrollX, scrollX + innerWidth - w - 8))}px`;
   pop.style.top = `${r.bottom + scrollY + 6}px`;
 });
+// ---------- 사진 줄: 휴대폰은 손가락으로 바로 밀리고, 데스크탑은 ‹ › 또는 마우스로 끌어서 ----------
+function galEdge(g) {
+  const w = g.parentElement;
+  w.classList.toggle("s0", g.scrollLeft < 4);
+  w.classList.toggle("s1", g.scrollLeft + g.clientWidth > g.scrollWidth - 4);
+}
+let gd = null, gdMoved = false;
 if (PAGE === "wiki") {
-  $("#lb").onclick = () => { $("#lb").hidden = true; $("#lb img").src = ""; };
-  addEventListener("keydown", (e) => { if (e.key === "Escape") { $("#lb").hidden = true; $("#fnpop").hidden = true; } });
+  document.addEventListener("scroll", (e) => { if (e.target.classList?.contains("gal")) galEdge(e.target); }, true);
+  document.addEventListener("click", (ev) => {
+    const b = ev.target.closest(".gb");
+    if (!b) return;
+    const g = b.parentElement.querySelector(".gal");
+    g.scrollBy({ left: (b.classList.contains("l") ? -1 : 1) * g.clientWidth * 0.8, behavior: "smooth" });
+  });
+  document.addEventListener("pointerdown", (e) => {
+    gdMoved = false;
+    const g = e.pointerType === "mouse" && e.button === 0 && e.target.closest(".gal");
+    if (!g || g.scrollWidth <= g.clientWidth + 2) return;
+    gd = { g, x: e.clientX, s: g.scrollLeft }; e.preventDefault();
+  });
+  document.addEventListener("pointermove", (e) => {
+    if (!gd) return;
+    const dx = e.clientX - gd.x;
+    if (!gdMoved && Math.abs(dx) < 6) return;
+    gdMoved = true; gd.g.classList.add("drag"); gd.g.scrollLeft = gd.s - dx;
+  });
+  document.addEventListener("pointerup", (e) => {
+    if (!gd) return;
+    const { g, x } = gd; gd = null;
+    if (!gdMoved) return;
+    const w = g.firstElementChild.offsetWidth + 8, k = g.scrollLeft / w; // 8 = 사진 사이 간격
+    g.scrollTo({ left: (e.clientX < x ? Math.ceil(k) : Math.floor(k)) * w, behavior: "smooth" });
+    setTimeout(() => g.classList.remove("drag"), 450);
+  });
+  // 끌고 난 뒤의 클릭은 사진 열기로 치지 않는다
+  document.addEventListener("click", (e) => { if (gdMoved) { gdMoved = false; e.stopPropagation(); e.preventDefault(); } }, true);
+}
+
+// ---------- 크게 보기: 옆으로 밀거나 끌어서, 또는 ‹ › · 사진 왼쪽/오른쪽 · ←/→ 로 넘김. 문서의 사진 전체를 순서대로 ----------
+const LB = { list: [], i: 0, moved: false };
+function lbOpen(img) {
+  const lb = $("#lb");
+  if (!$(".lbx", lb)) lb.insertAdjacentHTML("beforeend", `<div class="lbn"></div><button type="button" class="lbx" aria-label="닫기">×</button><button type="button" class="lbp" aria-label="이전 사진">‹</button><button type="button" class="lbq" aria-label="다음 사진">›</button>`);
+  LB.list = [...document.querySelectorAll("#main img[data-v]")];
+  lb.hidden = false; document.body.style.overflow = "hidden"; $("#fnpop").hidden = true;
+  lbShow(Math.max(0, LB.list.indexOf(img)), 0);
+}
+function lbShow(i, dir) {
+  const lb = $("#lb"), im = $("img", lb), n = LB.list.length, p = LB.list[i];
+  LB.i = i; im.src = p.dataset.v; $(".cap", lb).textContent = p.dataset.cap || "";
+  $(".lbn", lb).textContent = n > 1 ? `${i + 1} / ${n}` : "";
+  $(".lbp", lb).hidden = i === 0; $(".lbq", lb).hidden = i === n - 1;
+  for (const j of [i - 1, i + 1]) if (LB.list[j]) new Image().src = LB.list[j].dataset.v; // 옆 사진 미리 받기
+  if (dir && im.animate) im.animate([{ transform: `translateX(${dir * 60}px)`, opacity: 0.2 }, { transform: "none", opacity: 1 }], { duration: 200, easing: "ease-out" });
+}
+const lbGo = (d) => { if (LB.list[LB.i + d]) lbShow(LB.i + d, d); };
+function lbClose() { const lb = $("#lb"); lb.hidden = true; $("img", lb).src = ""; document.body.style.overflow = ""; }
+if (PAGE === "wiki") {
+  const lb = $("#lb"), im = $("img", lb);
+  im.draggable = false;
+  let g = null; // 지금 누르고 있는 손가락/마우스
+  lb.addEventListener("pointerdown", (e) => {
+    LB.moved = false;
+    if (e.target.closest("button")) return;
+    if (g) { g = null; im.style.transform = ""; return; } // 두 손가락 = 확대, 넘기지 않음
+    if (window.visualViewport && visualViewport.scale > 1.05) return;
+    g = { id: e.pointerId, x: e.clientX, y: e.clientY, dx: 0, dy: 0 };
+    im.style.transition = "none";
+    if (e.pointerType === "mouse") e.preventDefault();
+  });
+  lb.addEventListener("pointermove", (e) => {
+    if (!g || e.pointerId !== g.id) return;
+    g.dx = e.clientX - g.x; g.dy = e.clientY - g.y;
+    const edge = (g.dx > 0 && LB.i === 0) || (g.dx < 0 && LB.i === LB.list.length - 1); // 처음·끝에서는 조금만 끌림
+    im.style.transform = `translateX(${edge ? g.dx / 4 : g.dx}px)`;
+  });
+  const end = (e) => {
+    if (!g || e.pointerId !== g.id) return;
+    const { dx, dy } = g; g = null;
+    im.style.transition = "transform .18s ease-out"; im.style.transform = "";
+    if (Math.abs(dx) > 8 || Math.abs(dy) > 8) LB.moved = true;
+    if (e.type === "pointerup" && Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy)) lbGo(dx < 0 ? 1 : -1);
+  };
+  lb.addEventListener("pointerup", end); lb.addEventListener("pointercancel", end);
+  // 누르기: ‹ › ×, 사진 왼쪽 반 = 이전 · 오른쪽 반 = 다음, 바깥 = 닫기 (끈 뒤의 클릭은 무시)
+  lb.addEventListener("click", (e) => {
+    if (LB.moved) return;
+    const b = e.target.closest("button");
+    if (b) return b.classList.contains("lbx") ? lbClose() : lbGo(b.classList.contains("lbp") ? -1 : 1);
+    if (e.target === im) { const r = im.getBoundingClientRect(); return lbGo(e.clientX < r.left + r.width / 2 ? -1 : 1); }
+    lbClose();
+  });
+  addEventListener("keydown", (e) => {
+    if (e.key === "Escape") { if (!lb.hidden) lbClose(); $("#fnpop").hidden = true; }
+    if (!lb.hidden && (e.key === "ArrowLeft" || e.key === "ArrowRight")) lbGo(e.key === "ArrowLeft" ? -1 : 1);
+  });
 }
 
 function modal(title, html) {
