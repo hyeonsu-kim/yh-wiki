@@ -22,8 +22,15 @@ const st = { key: null, cid: null, data: null };
 })();
 
 async function api(action, body = {}) {
-  const r = await fetch(API, { method: "POST", headers: { "content-type": "application/json" },
+  const send = () => fetch(API, { method: "POST", headers: { "content-type": "application/json" },
     body: JSON.stringify({ action, key: st.key, client_id: st.cid, ...body }) });
+  let r;
+  // 보기만 하는 요청(list·ping)은 휴대폰 연결이 잠깐 끊겨 실패하면 1초 뒤 한 번 더 (올리기는 두 번 들어갈 수 있어 다시 안 보냄)
+  try { r = await send(); } catch (e) {
+    if (action !== "list" && action !== "ping") throw e;
+    await new Promise((res) => setTimeout(res, 1000));
+    r = await send();
+  }
   let d = {};
   try { d = await r.json(); } catch (_) { /* 빈 응답 */ }
   if (!r.ok) { const e = new Error(d.error || "HTTP " + r.status); e.status = r.status; throw e; }
