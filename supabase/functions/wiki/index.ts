@@ -4,7 +4,7 @@ import { createClient } from "npm:@supabase/supabase-js@2";
 const sb = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, {
   auth: { persistSession: false },
 });
-const DEADLINE = Date.parse("2026-12-18T00:00:00+09:00"); // 12/17(목) 23:59 KST 까지 (12-13 사용자 요청으로 15일에서 미룸)
+const DEADLINE = Date.parse("2026-12-21T00:00:00+09:00"); // 12/20(일) 23:59 KST 까지 (12-13 15일→17일, 12-18 사용자 요청으로 20일까지 다시 미룸)
 const BUCKET = "photos";
 const CATS = ["추억", "TMI", "어록"];
 const CORS = {
