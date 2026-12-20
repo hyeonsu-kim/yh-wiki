@@ -177,7 +177,7 @@ Deno.serve(async (req) => {
       if (!author) return json({ error: "이름을 적어 주세요" }, 400);
       const category = CATS.includes(b.category) ? b.category : "TMI";
       const body = clean(b.body, 3000), note = clean(b.note, 500) || null; // 주석: 채우면 글 끝에 [n] 으로 달림
-      const files = (Array.isArray(b.photos) ? b.photos : []).slice(0, 30);
+      const files = (Array.isArray(b.photos) ? b.photos : []).slice(0, 100);
       if (!body && !files.length) return json({ error: "내용이나 사진을 넣어 주세요" }, 400);
       const year = Number.isInteger(b.year) && b.year >= 1980 && b.year <= 2030 ? b.year : null;
       const taken = TS.test(String(b.taken_at ?? "")) ? b.taken_at : null;
@@ -214,7 +214,7 @@ Deno.serve(async (req) => {
       const { data: l, error } = await sb.from("letters").insert({ author, body, color: clean(b.color, 20) || null, client_id: clientId || null })
         .select("id").single();
       if (error) throw error;
-      const files = (Array.isArray(b.photos) ? b.photos : []).slice(0, 30);
+      const files = (Array.isArray(b.photos) ? b.photos : []).slice(0, 100);
       const uploads = files.length ? await addPhotos({ letter_id: l.id }, files) : [];
       return json({ ok: true, letter_id: l.id, uploads });
     }

@@ -2,7 +2,7 @@
 // 영환위키: 문서 보기 + 제보(사진·TMI). letter/ 에서는 롤링페이퍼(편지만 받고 끝). 서버는 Supabase Edge Function 하나(API).
 const PAGE = document.body.dataset.page === "letter" ? "letter" : "wiki";
 const API = "https://mjnvpbcztpdgttwhfhya.supabase.co/functions/v1/wiki";
-const MAX_PER_ENTRY = 30, MAX_PER_PERSON = 30, MAX_RAW = 25 * 1024 * 1024;
+const MAX_PER_ENTRY = 100, MAX_PER_PERSON = 100, MAX_RAW = 25 * 1024 * 1024;
 const CATS = {
   추억: { sec: "그와의 추억", ph: "언제, 어디서, 무슨 일이 있었는지 적어 주세요. 사진만 올려도 괜찮아요." },
   TMI: { sec: "TMI", ph: "예) 한겨울에도 아이스 아메리카노만 드신다. 사소할수록 좋아요!" },
