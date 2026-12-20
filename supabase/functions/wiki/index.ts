@@ -4,7 +4,8 @@ import { createClient } from "npm:@supabase/supabase-js@2";
 const sb = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, {
   auth: { persistSession: false },
 });
-const DEADLINE = Date.parse("2026-12-21T00:00:00+09:00"); // 12/20(일) 23:59 KST 까지 (12-13 15일→17일, 12-18 사용자 요청으로 20일까지 다시 미룸)
+const DEADLINE = Date.parse("2026-12-21T00:00:00+09:00"); // 화면에 보이는 마감 12/20(일) 23:59 KST (12-13 15일→17일, 12-18 20일로 미룸)
+const CLOSE_AT = Infinity; // 실제로 막는 시각. 12-20 사용자 요청으로 마감은 그렇게 알리되 계속 받음 (닫으려면 Date.parse("…+09:00"))
 const BUCKET = "photos";
 const CATS = ["추억", "TMI", "어록"];
 const CORS = {
@@ -126,7 +127,7 @@ async function list(admin: boolean, clientId: string) {
   for (const p of photos ?? []) (byEntry[p.entry_id] ??= []).push(out1(p));
   for (const p of lphotos ?? []) (byLetter[p.letter_id] ??= []).push(out1(p));
   const out: any = {
-    open: Date.now() < DEADLINE, deadline: DEADLINE, now: Date.now(),
+    open: Date.now() < CLOSE_AT, deadline: DEADLINE, now: Date.now(),
     profile: cfg.profile ? JSON.parse(cfg.profile) : null,
     profile_photo: prof ? url[pathsOf(prof).v ?? pathsOf(prof).o] ?? null : null,
     entries: (entries ?? []).map((e) => ({
@@ -160,7 +161,7 @@ Deno.serve(async (req) => {
     const admin = b.admin ? await secretOk("admin", b.admin) : false;
     if (b.admin && !admin) return json({ error: "badadmin" }, 401);
     if (!admin && !(await secretOk("view", b.key))) return json({ error: "badkey" }, 401);
-    const open = Date.now() < DEADLINE;
+    const open = Date.now() < CLOSE_AT;
     const clientId = clean(b.client_id, 64);
 
     if (a === "list") return json(await list(admin, clientId));
