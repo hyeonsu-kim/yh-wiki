@@ -100,7 +100,7 @@ function render() {
     if (!n) return "";
     return `<div class="galw"><div class="gal">${e.photos.map((p, i) => {
       const cap = p.taken_at ? dotDate(p.taken_at) : "", k = n > 1 ? `<span class="k">${i + 1}/${n}</span>` : "";
-      return p.t ? `<figure><img loading="lazy" draggable="false" src="${esc(p.t)}" srcset="${esc(p.t)} 400w, ${esc(p.v || p.t)} 1200w" sizes="(max-width: 760px) 80vw, 240px" data-v="${esc(p.v || p.t)}" data-cap="${esc(e.author + (cap ? " · " + cap : ""))}" alt="">${k}<figcaption>${cap}</figcaption></figure>`
+      return p.t ? `<figure><img loading="lazy" draggable="false" src="${esc(p.t)}" srcset="${esc(p.t)} 400w, ${esc(p.v || p.t)} 1200w" sizes="(max-width: 760px) 80vw, 240px" data-v="${esc(p.v || p.t)}" data-cap="${esc(e.author + (cap ? " · " + cap : ""))}" data-body="${esc(e.body || "")}" alt="">${k}<figcaption>${cap}</figcaption></figure>`
         : `<figure><a class="noprev" href="${esc(p.o)}" target="_blank">미리보기 없음<br>(눌러서 원본)</a>${k}</figure>`;
     }).join("")}</div>${n > 1 ? `<button type="button" class="gb l" aria-label="이전 사진">‹</button><button type="button" class="gb r" aria-label="다음 사진">›</button>` : ""}</div>`;
   };
@@ -215,7 +215,7 @@ if (PAGE === "wiki") {
 const LB = { list: [], i: 0, moved: false };
 function lbOpen(img) {
   const lb = $("#lb");
-  if (!$(".lbx", lb)) lb.insertAdjacentHTML("beforeend", `<div class="lbn"></div><button type="button" class="lbx" aria-label="닫기">×</button><button type="button" class="lbp" aria-label="이전 사진">‹</button><button type="button" class="lbq" aria-label="다음 사진">›</button>`);
+  if (!$(".lbx", lb)) lb.insertAdjacentHTML("beforeend", `<div class="lbn"></div><button type="button" class="lbx" aria-label="닫기">×</button><button type="button" class="lbp" aria-label="이전 사진">‹</button><button type="button" class="lbq" aria-label="다음 사진">›</button><div class="lbt"></div>`);
   LB.list = [...document.querySelectorAll("#main img[data-v]")];
   lb.hidden = false; document.body.style.overflow = "hidden"; $("#fnpop").hidden = true;
   lbShow(Math.max(0, LB.list.indexOf(img)), 0);
@@ -223,6 +223,8 @@ function lbOpen(img) {
 function lbShow(i, dir) {
   const lb = $("#lb"), im = $("img", lb), n = LB.list.length, p = LB.list[i];
   LB.i = i; im.src = p.dataset.v; $(".cap", lb).textContent = p.dataset.cap || "";
+  const t = $(".lbt", lb); t.textContent = p.dataset.body || ""; t.hidden = !p.dataset.body; t.scrollTop = 0; // 사진 아래 글 내용
+  lb.classList.toggle("hast", !!p.dataset.body);
   $(".lbn", lb).textContent = n > 1 ? `${i + 1} / ${n}` : "";
   $(".lbp", lb).hidden = i === 0; $(".lbq", lb).hidden = i === n - 1;
   for (const j of [i - 1, i + 1]) if (LB.list[j]) new Image().src = LB.list[j].dataset.v; // 옆 사진 미리 받기
@@ -236,7 +238,7 @@ if (PAGE === "wiki") {
   let g = null; // 지금 누르고 있는 손가락/마우스
   lb.addEventListener("pointerdown", (e) => {
     LB.moved = false;
-    if (e.target.closest("button")) return;
+    if (e.target.closest("button, .lbt")) return; // 글은 위아래로 밀어 읽게 둔다
     if (g) { g = null; im.style.transform = ""; return; } // 두 손가락 = 확대, 넘기지 않음
     if (window.visualViewport && visualViewport.scale > 1.05) return;
     g = { id: e.pointerId, x: e.clientX, y: e.clientY, dx: 0, dy: 0 };
@@ -259,7 +261,7 @@ if (PAGE === "wiki") {
   lb.addEventListener("pointerup", end); lb.addEventListener("pointercancel", end);
   // 누르기: ‹ › ×, 사진 왼쪽 반 = 이전 · 오른쪽 반 = 다음, 바깥 = 닫기 (끈 뒤의 클릭은 무시)
   lb.addEventListener("click", (e) => {
-    if (LB.moved) return;
+    if (LB.moved || e.target.closest(".lbt")) return;
     const b = e.target.closest("button");
     if (b) return b.classList.contains("lbx") ? lbClose() : lbGo(b.classList.contains("lbp") ? -1 : 1);
     if (e.target === im) { const r = im.getBoundingClientRect(); return lbGo(e.clientX < r.left + r.width / 2 ? -1 : 1); }
