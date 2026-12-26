@@ -87,7 +87,7 @@ function render() {
   // 주석은 올린 사람이 '주석' 칸에 적었을 때만 단다 (정보 상자 행의 주석도 같은 방식)
   const fns = [];
   const fn = (note) => { fns.push(note); const n = fns.length; return `<sup class="fn"><a href="#fn-${n}" id="r-${n}">[${n}]</a></sup>`; };
-  const tail = (e) => `${e.note ? fn(e.note) : ""}${e.mine && d.open ? `<a class="del" data-del="${e.id}">[삭제]</a>` : ""}`;
+  const tail = (e) => `${e.note ? fn(e.note) + ((e._fn = fns.length), "") : ""}${e.mine && d.open ? `<a class="del" data-del="${e.id}">[삭제]</a>` : ""}`;
   // 글은 '{이름}: {내용}'. 관리자가 넣은 글은 이름 없이
   const line = (e) => (e.body ? `${e.author === "관리자" ? "" : `<b>${esc(e.author)}</b>: `}${body(e)}` : `<span class="who">${esc(e.author)}님의 사진</span>`);
   // 정보 상자는 문서 위쪽이라 주석 번호를 먼저 받는다. 행은 [항목, 값, 주석(없어도 됨)]
@@ -100,7 +100,7 @@ function render() {
     if (!n) return "";
     return `<div class="galw"><div class="gal">${e.photos.map((p, i) => {
       const cap = p.taken_at ? dotDate(p.taken_at) : "", k = n > 1 ? `<span class="k">${i + 1}/${n}</span>` : "";
-      return p.t ? `<figure><img loading="lazy" draggable="false" src="${esc(p.t)}" srcset="${esc(p.t)} 400w, ${esc(p.v || p.t)} 1200w" sizes="(max-width: 760px) 80vw, 240px" data-v="${esc(p.v || p.t)}" data-cap="${esc(e.author + (cap ? " · " + cap : ""))}" data-body="${esc(e.body || "")}" alt="">${k}<figcaption>${cap}</figcaption></figure>`
+      return p.t ? `<figure><img loading="lazy" draggable="false" src="${esc(p.t)}" srcset="${esc(p.t)} 400w, ${esc(p.v || p.t)} 1200w" sizes="(max-width: 760px) 80vw, 240px" data-v="${esc(p.v || p.t)}" data-cap="${esc(e.author + (cap ? " · " + cap : ""))}" data-body="${esc(e.body || "")}" data-note="${esc(e.note || "")}" data-fn="${e._fn || ""}" alt="">${k}<figcaption>${cap}</figcaption></figure>`
         : `<figure><a class="noprev" href="${esc(p.o)}" target="_blank">미리보기 없음<br>(눌러서 원본)</a>${k}</figure>`;
     }).join("")}</div>${n > 1 ? `<button type="button" class="gb l" aria-label="이전 사진">‹</button><button type="button" class="gb r" aria-label="다음 사진">›</button>` : ""}</div>`;
   };
@@ -223,8 +223,11 @@ function lbOpen(img) {
 function lbShow(i, dir) {
   const lb = $("#lb"), im = $("img", lb), n = LB.list.length, p = LB.list[i];
   LB.i = i; im.src = p.dataset.v; $(".cap", lb).textContent = p.dataset.cap || "";
-  const t = $(".lbt", lb); t.textContent = p.dataset.body || ""; t.hidden = !p.dataset.body; t.scrollTop = 0; // 사진 아래 글 내용
-  lb.classList.toggle("hast", !!p.dataset.body);
+  // 사진 아래 글 내용, 그 아래 주석 (함께 읽기용, 12-26)
+  const t = $(".lbt", lb), note = p.dataset.note || "", has = !!(p.dataset.body || note);
+  t.textContent = p.dataset.body || "";
+  if (note) { const f = document.createElement("div"); f.className = "lbf"; f.innerHTML = `<span class="n">[${esc(p.dataset.fn || "주")}]</span>`; f.append(note); t.append(f); }
+  t.hidden = !has; t.scrollTop = 0; lb.classList.toggle("hast", has);
   $(".lbn", lb).textContent = n > 1 ? `${i + 1} / ${n}` : "";
   $(".lbp", lb).hidden = i === 0; $(".lbq", lb).hidden = i === n - 1;
   for (const j of [i - 1, i + 1]) if (LB.list[j]) new Image().src = LB.list[j].dataset.v; // 옆 사진 미리 받기
