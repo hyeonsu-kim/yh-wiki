@@ -1,5 +1,5 @@
 :root { --g: #00a495; --gd: #008275; --line: #ccc; --bg: #f5f5f5; --txt: #373a3c; --link: #0275d8;
-  --z: 1.25; /* 글씨 배율: 목사님·회중과 함께 읽으려고 전체를 1.25 배로 (12-26). 숫자 하나만 바꾸면 됨 */ }
+  --z: 1; /* 글씨 배율: 12-26 함께 읽기 때 1.25 로 키웠다가 원래 크기로 되돌림. 숫자 하나만 바꾸면 됨 */ }
 * { box-sizing: border-box; }
 html { -webkit-text-size-adjust: 100%; }
 body { margin: 0; background: var(--bg); color: var(--txt); font: calc(16px * var(--z))/1.75 -apple-system, "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", sans-serif; }
@@ -129,9 +129,9 @@ sup.fn { font-size: calc(11px * var(--z)); margin-left: 1px; }
 /* 크게 보기: 옆으로 밀기·끌기, ‹ ›, 사진 왼쪽/오른쪽 누르기, ←/→ 로 넘김. 바깥이나 × 를 누르면 닫힘 */
 .lb { position: fixed; inset: 0; background: rgba(0,0,0,.92); z-index: 60; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 10px; user-select: none; touch-action: none; touch-action: pinch-zoom; overscroll-behavior: contain; }
 .lb img { max-width: 100%; max-height: 80vh; object-fit: contain; cursor: pointer; -webkit-user-drag: none; }
-.lb .cap { color: #ddd; font-size: calc(17px * var(--z)); margin-top: 10px; text-align: center; }
-.lb.hast img { max-height: 52vh; }
-.lb .lbt { color: #eee; font-size: calc(21px * var(--z)); line-height: 1.6; text-align: center; white-space: pre-wrap; word-break: keep-all; overflow-wrap: anywhere; width: 100%; max-width: 40em; max-height: 34vh; overflow-y: auto; margin-top: 8px; padding: 0 6px; user-select: text; touch-action: pan-y; overscroll-behavior: contain; }
+.lb .cap { color: #ddd; font-size: calc(14px * var(--z)); margin-top: 10px; text-align: center; }
+.lb.hast img { max-height: 58vh; }
+.lb .lbt { color: #eee; font-size: calc(15px * var(--z)); line-height: 1.65; text-align: center; white-space: pre-wrap; word-break: keep-all; overflow-wrap: anywhere; width: 100%; max-width: 40em; max-height: 26vh; overflow-y: auto; margin-top: 8px; padding: 0 6px; user-select: text; touch-action: pan-y; overscroll-behavior: contain; }
 .lb .lbn { position: absolute; top: max(18px, env(safe-area-inset-top)); left: 0; right: 0; text-align: center; color: #bbb; font-size: calc(14px * var(--z)); pointer-events: none; }
 .lb button { position: absolute; width: 44px; height: 44px; border-radius: 50%; border: 0; padding: 0; background: rgba(255,255,255,.16); color: #fff; font-size: 28px; line-height: 42px; }
 .lb .lbx { top: max(10px, env(safe-area-inset-top)); right: 10px; }
@@ -151,7 +151,6 @@ sup.fn { font-size: calc(11px * var(--z)); margin-left: 1px; }
   .toc { display: block; }
   .gal figure { width: 80%; }
   .gal figure:only-child { width: 100%; }
-  .lb .lbt { font-size: calc(16px * var(--z)); } .lb .cap { font-size: calc(14px * var(--z)); } /* 크게 보기 글: 휴대폰은 한 줄에 너무 적게 들어가지 않게 */
   .cta .btn { flex: 1 1 30%; padding: 12px 4px; font-size: 15px; } /* 휴대폰에서 버튼 글이 두 줄로 꺾이지 않게 예전 크기 */
   .modal { padding: 0; }
   .mbox { border-radius: 0; min-height: 100%; }
