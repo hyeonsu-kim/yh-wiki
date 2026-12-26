@@ -87,7 +87,9 @@ function render() {
   // 주석은 올린 사람이 '주석' 칸에 적었을 때만 단다 (정보 상자 행의 주석도 같은 방식)
   const fns = [];
   const fn = (note) => { fns.push(note); const n = fns.length; return `<sup class="fn"><a href="#fn-${n}" id="r-${n}">[${n}]</a></sup>`; };
-  const tail = (e) => `${e.note ? fn(e.note) + ((e._fn = fns.length), "") : ""}${e.mine && d.open ? `<a class="del" data-del="${e.id}">[삭제]</a>` : ""}`;
+  // 12-26 목사님·회중과 함께 읽기: 알림과 올리기·쓰기·편집·삭제 버튼을 모두 숨김. 다시 받으려면 canWrite 를 d.open 으로
+  const canWrite = false;
+  const tail = (e) => `${e.note ? fn(e.note) + ((e._fn = fns.length), "") : ""}${e.mine && canWrite ? `<a class="del" data-del="${e.id}">[삭제]</a>` : ""}`;
   // 글은 '{이름}: {내용}'. 관리자가 넣은 글은 이름 없이
   const line = (e) => (e.body ? `${e.author === "관리자" ? "" : `<b>${esc(e.author)}</b>: `}${body(e)}` : `<span class="who">${esc(e.author)}님의 사진</span>`);
   // 정보 상자는 문서 위쪽이라 주석 번호를 먼저 받는다. 행은 [항목, 값, 주석(없어도 됨)]
@@ -106,8 +108,8 @@ function render() {
   };
   const body = (e) => esc(e.body).replace(/\n/g, "<br>");
   const by = (c) => es.filter((e) => e.category === c).sort((a, b) => (sortKey(a) < sortKey(b) ? -1 : 1));
-  const empty = (c) => `<p class="empty">아직 아무도 쓰지 않았어요.${d.open ? `<a data-edit="${c}">첫 번째로 쓰기</a>` : ""}</p>`;
-  const edit = (c) => (d.open ? `<a class="ed" data-edit="${c}">[편집]</a>` : "");
+  const empty = (c) => `<p class="empty">아직 아무도 쓰지 않았어요.${canWrite ? `<a data-edit="${c}">첫 번째로 쓰기</a>` : ""}</p>`;
+  const edit = (c) => (canWrite ? `<a class="ed" data-edit="${c}">[편집]</a>` : "");
 
   // 1. 그와의 추억
   const mem = by("추억"), years = {};
@@ -124,17 +126,11 @@ function render() {
   const listHTML = (c) => { const xs = by(c); return xs.length ? `<ul class="wl">${xs.map((e) => `<li id="e-${e.id}">${line(e)}${yearOf(e) ? ` <span class="who">(${yearOf(e)})</span>` : ""}${tail(e)}${gal(e)}</li>`).join("")}</ul>` : empty(c); };
 
   const last = es.length ? new Date(Math.max(...es.map((e) => +new Date(e.created_at)))) : null;
-  // D-day 는 날짜끼리 뺀다 (일요일 12/13 → 목요일 12/17 = D-4)
-  const dl = new Date(d.deadline - 1), now = new Date(d.now);
-  const left = Math.round((new Date(dl.getFullYear(), dl.getMonth(), dl.getDate()) - new Date(now.getFullYear(), now.getMonth(), now.getDate())) / 864e5);
   const pic = d.profile_photo ? `<img src="${esc(d.profile_photo)}" data-v="${esc(d.profile_photo)}" data-cap="${esc(P.title)}" alt="">` : `<div class="ph0">대표 사진 자리</div>`;
   $("#main").innerHTML = `<article>
     <h1 class="title">${esc(P.title)}${P.subtitle ? `<small>(${esc(P.subtitle)})</small>` : ""}</h1>
     <div class="meta">최근 수정 시각: ${last ? fmtTs(last) : "-"} · 제보 ${es.length}건 · 사진 ${es.reduce((a, e) => a + e.photos.length, 0)}장</div>
     <div class="cat">분류: ${(P.categories || []).map((c) => `<a>${esc(c)}</a>`).join('<span class="sep">|</span>')}</div>
-    <div class="notice ${d.open ? "" : "closed"}">${d.open ? `${esc(P.notice || "")} <b>마감 ${dl.getMonth() + 1}/${dl.getDate()} (D-${Math.max(left, 0)})</b>` : "제보가 마감되었습니다. 함께해 주셔서 고맙습니다!"}</div>
-    ${d.open ? `<div class="cta"><button class="btn" data-edit="추억">📷 사진 올리기</button><button class="btn" data-edit="TMI">✏️ TMI 쓰기</button><button class="btn" data-edit="어록">💬 어록 쓰기</button></div>
-      <p class="hint cta-h">사진은 한 번에 ${MAX_PER_ENTRY}장까지, 찍은 날짜를 읽어서 시간순으로 정리돼요.</p>` : ""}
     <table class="infobox"><tr><th class="h" colspan="2">${esc(P.title)}</th></tr><tr><td class="pic" colspan="2">${pic}</td></tr>
       ${ibox}</table>
     <div class="toc"><div class="tt">목차</div>${toc.map(([id, n, t, sub]) => `<a href="#${id}" class="${sub ? "sub" : ""}"><span class="n">${n}</span>${esc(t)}</a>`).join("")}</div>
