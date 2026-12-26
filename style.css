@@ -59,7 +59,7 @@ blockquote.wq { margin: 10px 0; padding: 10px 16px; border: 2px dashed #ccc; bor
 sup.fn { font-size: calc(11px * var(--z)); margin-left: 1px; }
 .del { font-size: calc(12px * var(--z)); color: #c0392b; margin-left: 6px; }
 /* 글마다 사진 줄: 옆으로 밀어서(휴대폰) · 끌거나 ‹ › 눌러서(데스크탑) 넘긴다 */
-.galw { position: relative; margin: 6px 0 4px; }
+.galw { position: relative; margin: 6px 0 4px; display: flow-root; } /* flow-root: 오른쪽 정보 상자 밑으로 깔려 그 안의 주석·사진 클릭을 가리지 않게 */
 .gal { display: flex; gap: 8px; overflow-x: auto; scroll-snap-type: x mandatory; overscroll-behavior-x: contain; scrollbar-width: none; }
 .gal::-webkit-scrollbar { display: none; }
 .gal.drag { scroll-snap-type: none; cursor: grabbing; }
